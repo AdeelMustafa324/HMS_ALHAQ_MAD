@@ -1,0 +1,29 @@
+// Shared success/failure type for repository operations and user-safe errors.
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+sealed class AppResult<T> {
+  const AppResult();
+}
+
+final class AppSuccess<T> extends AppResult<T> {
+  const AppSuccess(this.data);
+
+  final T data;
+}
+
+final class AppFailure<T> extends AppResult<T> {
+  const AppFailure(this.message, {this.cause});
+
+  final String message;
+  final Object? cause;
+}
+
+String userFriendlyError(Object error) {
+  if (error is PostgrestException) {
+    return error.message;
+  }
+  if (error is AuthException) {
+    return error.message;
+  }
+  return 'Something went wrong. Please try again.';
+}

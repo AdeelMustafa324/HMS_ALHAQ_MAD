@@ -1,0 +1,49 @@
+// Live invoice management backed by public.invoices.
+import 'package:flutter/material.dart';
+
+import '../admin/models/admin_record_definition.dart';
+import 'live_records_view.dart';
+
+class BillingView extends StatelessWidget {
+  const BillingView({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ReceptionistLiveRecordsView(
+    definition: AdminRecordDefinition(
+      title: 'Billing & Invoice',
+      description: 'Live invoices and payment status.',
+      table: 'invoices',
+      orderBy: 'issued_at',
+      columns: {
+        'invoice_number': 'Invoice',
+        'patient_id': 'Patient',
+        'total': 'Total',
+        'status': 'Status',
+        'issued_at': 'Issued',
+      },
+      fields: [
+        AdminRecordField(name: 'invoice_number', label: 'Invoice number'),
+        AdminRecordField(name: 'patient_id', label: 'Patient UUID'),
+        AdminRecordField(
+          name: 'subtotal',
+          label: 'Subtotal',
+          numeric: true,
+          initialValue: '0',
+        ),
+        AdminRecordField(
+          name: 'discount',
+          label: 'Discount',
+          numeric: true,
+          initialValue: '0',
+        ),
+        AdminRecordField(name: 'total', label: 'Total', numeric: true),
+        AdminRecordField(
+          name: 'status',
+          label: 'Status',
+          initialValue: 'unpaid',
+          options: ['unpaid', 'partially_paid', 'paid', 'void'],
+        ),
+      ],
+    ),
+  );
+}

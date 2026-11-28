@@ -1,0 +1,162 @@
+1. Your Role and Scope
+
+You are a senior Flutter/Dart engineer. Build the Admin module UI of “Al-Haq HMS” (Eye, Maternity & General Hospital) from the six reference screenshots.
+
+Frontend only. Do NOT write any backend, API calls, database code, or authentication logic. Another developer will connect the backend and will merge your files with theirs, so everything you write must be easy to plug into and easy to modify.
+
+Pages to build:
+
+Admin Dashboard
+User & Staff Accounts, plus the “Add Staff Member Account” dialog
+Doctors Registry, plus the “Register Doctor Profile” right-side panel
+Rooms, Wards & Operational Spaces
+Insurance Providers, with the “Claim Rules” side card
+
+The shared sidebar and top bar appear on every page. The sidebar also lists Lab Test Catalogue, Fee Schedules, Procedure Checklist, Audit Log, Print Log and Reports. Make those menu items navigable with empty placeholder pages. Do not design them.
+
+2. Golden Rule: No Dummy Data
+The screenshots contain sample names, numbers and rows. Do not copy any of it into the code. That means no “Dr. Asif”, no “Rs. 184.5K”, no “ICU-01”, no sample staff and no sample providers.
+Every list, table, chart and stat card must be built from models and empty lists supplied from outside the widget.
+Every page must show a proper empty state (icon plus a short message) when its list is empty, and a loading state and error state as well.
+Static UI labels (column headers, button text, page titles, form field labels) are allowed and should be kept as shown.
+3. Clean Code Rules (follow strictly)
+
+Naming
+
+Files: snake_case.dart. Classes: PascalCase. Variables and methods: camelCase. Constants: camelCase inside a constants class.
+Names must say what the thing does, for example StaffTable, onAddStaffPressed, not Widget1 or data2.
+
+Structure
+
+One widget or class per file where practical.
+Split big build() methods into small private widgets, such as _StatCard and _TableHeaderRow. Do not use helper methods that return widgets when a widget class would do.
+Keep each file under about 250 lines.
+Use const constructors wherever possible.
+No hardcoded colors, font sizes, spacing or strings inside widgets. Put them in the shared files listed in section 4.
+Remove unused imports and unused code.
+No print() statements.
+
+Safety
+
+Use null safety properly. Avoid the ! operator.
+Form fields must have validators (required-field checks only). Validation rules for username/password formats are left to the backend developer.
+Use Form and GlobalKey<FormState> for dialogs and panels.
+Dispose every TextEditingController in dispose().
+4. Folder Structure (use exactly this so merging is easy)
+lib/
+└── admin/                          // everything from this task lives here
+    ├── admin_module.dart           // single entry point; exports the routes
+    ├── core/
+    │   ├── constants/
+    │   │   ├── app_colors.dart     // all colors
+    │   │   ├── app_text_styles.dart
+    │   │   ├── app_spacing.dart    // paddings, radii, sizes
+    │   │   └── app_strings.dart    // all English + Urdu labels
+    │   └── widgets/                // reusable widgets (see section 5)
+    ├── models/                     // plain Dart data classes, no logic
+    │   ├── staff_member.dart
+    │   ├── doctor.dart
+    │   ├── room_unit.dart
+    │   ├── insurance_provider.dart
+    │   ├── dashboard_stats.dart
+    │   └── activity_log_entry.dart
+    ├── controllers/                // the "connection layer" (section 6)
+    │   ├── admin_dashboard_controller.dart
+    │   ├── staff_controller.dart
+    │   ├── doctors_controller.dart
+    │   ├── rooms_controller.dart
+    │   └── insurance_controller.dart
+    └── pages/
+        ├── admin_shell.dart        // sidebar + top bar + content area
+        ├── dashboard/
+        ├── user_management/
+        ├── doctors/
+        ├── rooms_wards/
+        └── insurance_providers/
+5. Reusable Widgets (build once, use everywhere)
+
+AdminSidebar, AdminTopBar, PageHeaderCard (description text plus action button), AppDataTable (header row plus rows plus empty state), StatusChip (Active, Disabled, Occupied, Available, Maintenance, Pending Approval, and so on), StatCard, AppBarChart, LabeledTextField, LabeledDropdown, PrimaryButton, SecondaryButton, EmptyState, LoadingView, ErrorView, SideSheetPanel, ConfirmDialog.
+
+Style notes from the screenshots:
+
+Clean light theme: white cards on a light grey background, thin borders, rounded corners.
+Primary blue buttons, green for active/available, red for disabled/occupied, amber for maintenance/pending.
+Sidebar about 290px wide with the selected item highlighted in light blue.
+Bilingual labels: English main title with a small Urdu subtitle (RTL). Store these in AppStrings.
+6. Integration Rules (most important)
+
+The other developer will connect backend and merge files, so:
+
+Data comes in, events go out. Every page widget takes data and callbacks through its constructor. Example:
+dart
+   StaffPage(
+     staffList: ...,                 // List<StaffMember>, may be empty
+     isLoading: ...,
+     errorMessage: ...,              // null when no error
+     onSearchChanged: (query) {},    // backend/search hook
+     onAddStaff: (newStaff) {},      // backend "create" hook
+     onEditStaff: (staff) {},        // backend "update" hook
+     onResetPassword: (staff) {},    // backend hook
+   )
+Controllers are the only place state lives. Use ChangeNotifier (Provider-compatible, simple). Each controller exposes the lists, loading and error flags, and methods whose bodies contain only a // TODO(backend): ... comment. Do not implement them.
+No business logic in widgets. Widgets display and forward events. They do not filter, calculate or save.
+Models need fromJson/toJson stubs, copyWith, and field comments, so the backend developer can map API fields directly.
+Navigation: define named route constants in one file (admin_routes.dart) so the other developer can register them in their own router. Do not hard-wire Navigator.push calls inside random widgets.
+No global singletons and no hardcoded user, role or token values. Anything role-related (such as the logged-in admin’s name in the sidebar) comes from a parameter.
+Do not depend on anything outside lib/admin/. If something from the other developer’s code is needed (auth, theme, router), create a small interface or callback and mark it with // INTEGRATION POINT.
+Use only common packages. Prefer pure Flutter. For charts, use fl_chart only if needed. List every package added to pubspec.yaml in your final summary.
+7. Commenting Rules (every detail, as requested)
+Start every file with a header comment stating: what the file is, which page or widget it belongs to, and who uses it.
+Comment every class, constructor parameter, public method and model field. Use /// doc comments for these.
+Use these markers so the backend developer can search for them:
+// INTEGRATION POINT: where data enters or leaves the UI
+// TODO(backend): where an API/database call must be added
+// CUSTOMIZE: where colors, sizes, labels or layout can safely be changed
+// NOTE: for non-obvious decisions
+Comment each section of a long build() method (// --- Search bar ---, // --- Table header ---).
+Explain why, not just what, wherever the reason is not obvious.
+8. Page-by-Page Requirements
+
+A. Dashboard
+
+Four StatCards in a row: Today’s Registrations, Room Occupancy Rate, Revenue (Cash/Insurance), Active OT Cases. Each has a title, Urdu subtitle, main value, a small footer line and a colored dot. All values come from DashboardStats.
+Two bar charts side by side: Consultant-wise Checkup Load and Medical-Officer-wise Checkup Load. Input is a list of label/value pairs.
+“Recent Activity Logs” table with columns: time, username, category tag and description. Input is List<ActivityLogEntry>.
+
+B. User & Staff Accounts
+
+Search bar (by name, username or email) and an “Add New Staff Member” button.
+Table columns: Staff Member (name plus ID), Username, Role chip, Last Active Login, Status chip, Actions (Edit and Reset buttons).
+Add Staff dialog fields: Full Name, Assign Role (dropdown), Username, Temporary Password, and an Account Status toggle. Buttons: Cancel and Save User Account. The dropdown options list comes from a parameter, not hardcoded.
+
+C. Doctors Registry
+
+Search/filter field and a doctors table with a Doctor Name column and the other columns the screenshot implies (category, specialization, status).
+“Register Doctor Profile” right-side panel with: Doctor Full Name, Doctor Category Type (dropdown), Specialization, Status State (dropdown). Buttons: Discard and Add Doctor.
+
+D. Rooms, Wards & Operational Spaces
+
+Description card with “Add Spatial Unit” button.
+Table columns: Room/Ward #, Type, Daily Rate (Rs.), Status chip, Edit icon action.
+Fix the screenshot’s header typo: use “Daily Rate (Rs.)” and “Status”.
+
+E. Insurance Providers
+
+Description card with “Register Provider” button.
+Providers table: Provider Name, Plan Types, Contact Info, Status chip.
+Right-side “Claim Rules” card: Maximum Cashless Limit field, and a Required Documents checklist. The checklist items come from a list parameter, not hardcoded.
+9. Responsiveness
+
+Design for desktop/tablet width as shown. Make the sidebar collapsible on narrow screens, and make tables horizontally scrollable so nothing overflows.
+
+10. Deliverables
+The complete lib/admin/ folder as specified.
+A README_ADMIN_MODULE.md containing: the folder map, a table of every integration point (file, widget, expected input, expected callback), the list of added packages, and 5 short steps for the other developer to plug the module into their project.
+A final summary listing every INTEGRATION POINT and TODO(backend) found in the code.
+11. Before You Finish, Self-Check
+ No sample names, numbers or rows from the screenshots appear anywhere.
+ Every page shows correct empty, loading and error states.
+ No hardcoded colors or strings inside widgets.
+ Every file has a header comment, and every public member has a doc comment.
+ Nothing imports from outside lib/admin/.
+ flutter analyze shows zero warnings.

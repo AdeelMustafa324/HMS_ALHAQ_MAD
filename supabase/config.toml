@@ -1,0 +1,14 @@
+[functions.change-own-password]
+verify_jwt = false
+
+[functions.create-staff]
+verify_jwt = false
+
+[functions.reset-password]
+verify_jwt = false
+
+[functions.delete-staff]
+verify_jwt = false
+
+[functions.set-staff-status]
+verify_jwt = false
