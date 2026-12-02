@@ -8,19 +8,23 @@ projects and is not part of this app.
 
 1. Install Flutter and Node.js.
 2. From the project root, run `flutter pub get`.
-3. Apply the six approved SQL files in `supabase/migrations/` in order using
-   the Supabase SQL Editor. See [SQL editor notes](supabase/README_SQL_EDITOR.md).
+3. Apply `supabase/all_migrations.sql` and then migrations `007` through `013`
+   in order using the Supabase SQL Editor. See
+   [SQL editor notes](supabase/README_SQL_EDITOR.md).
 4. Configure only the public project URL and publishable/anon key for Flutter:
 
+   Copy `.env.example` to `.env` and replace the example values with your
+   Supabase project URL and publishable key. `.env` is ignored by Git. Never
+   use a secret/service-role key in the Flutter app.
+
    ```powershell
-   flutter run `
-     --dart-define=SUPABASE_URL=https://your-project.supabase.co `
-     --dart-define=SUPABASE_KEY=your-publishable-key
+   Copy-Item .env.example .env
+   flutter run -d chrome --dart-define-from-file=.env
    ```
 
-   The same defines can be passed to `flutter test` or a Flutter build. The app
-   has no embedded Supabase URL or key. Never provide a secret/service-role key
-   as a Dart define.
+   In VS Code, select the `Flutter Chrome` launch configuration. For other
+   targets, run Flutter with the same `--dart-define-from-file=.env` option.
+   The app has no embedded Supabase URL or publishable key.
 
 ## Initial administrator
 
@@ -65,10 +69,46 @@ authentication, staff account listing/actions, and the forced password-change
 flow are implemented in the root app. Staff create/reset/status/delete and
 password change depend on the Edge Functions being deployed and configured.
 The Admin module uses live repositories for its dashboard, doctors, rooms,
-insurance providers, laboratory catalogue, fee schedules, procedure
-checklists, audit/print logs, and reports. Other Receptionist, Consultant, and
-Laboratory screens still require their planned database-backed CRUD
-integration; do not treat their existing preview content as live records.
+wards, insurance providers, laboratory catalogue, fee schedules, procedure
+checklists, audit/print logs, reports, staff accounts, and clinical staff
+assignments. Clinical staff accounts require migration 010 and the updated
+`create-staff` Edge Function. Nurse and Head Nurse workspaces support
+assignment-scoped inpatient charting: vitals, nursing notes, fluid input/output,
+and recording outcomes for active prescribed medications. Head Nurses can
+submit medication-change and lab-test requests; Consultants and assigned
+Medical Officers review requests, with approved orders written by the database.
+Medical Officers need an active linked doctor profile to approve orders.
+These workflows require migration 011.
+Doctor type/account matching, private CNIC/date-of-birth/licence records and
+recurring weekday shifts require migration 012. Licence scans use the private
+`doctor-licenses` bucket and are accessible only to Admin accounts. Redeploy
+the updated `create-staff` Edge Function after migration 012 to enable weekly
+shift creation for new clinical accounts.
+Ward capacity setup requires migration 013. Admins can create General wards
+with up to 50 beds or Room Wards with up to 10 rooms and one or two beds per
+room; bed fees are configured per day. New admissions snapshot the selected
+bed's daily fee, and discharging a patient creates an itemized, unpaid invoice
+for the inclusive Asia/Karachi calendar days of the stay (minimum one day).
+
+Nurse ward-wide bed ranges and the one-active-Head-Nurse-per-ward rule require
+migration 014 after migrations 010-013. The migration does not remove existing
+assignments. If it finds more than one active Head Nurse assignment for a ward,
+resolve those assignments before applying it. Existing active Nurse assignments
+without a range must be updated in Clinical Staff Management before they can be
+saved under the new range requirement. If legacy ward-wide Nurse assignments
+overlap, temporarily deactivate them, set non-overlapping ranges, then
+reactivate them.
+To replace a ward's Head Nurse, temporarily deactivate that ward's Nurse
+assignments, deactivate the existing Head Nurse assignment, add the replacement,
+then reactivate the Nurses with the replacement selected.
+
+Receptionist patient registration/lookup, encounter queues, bed availability,
+admissions, billing, claims and print records use live repositories, though not
+every screen is a complete operational workflow. Consultant encounter,
+prescription, lab-order/result, fee/room and document screens are connected to
+the database; Laboratory queue, result entry, reports and critical alerts are
+also database-backed. None of these integrations replaces end-to-end testing
+against a migrated Supabase test project.
 
 ## Verification checklist
 
@@ -80,5 +120,13 @@ integration; do not treat their existing preview content as live records.
       insurance claim.
 - [ ] For each connected module, add/edit/delete a record and confirm it remains
       after restarting the app.
+- [ ] Configure wards, room wings, beds and linked Medical Officer doctor
+      profiles before testing inpatient workflows.
+- [ ] Verify ordinary Nurses cannot create Head Nurse requests or approve
+      medication/lab orders; verify Head Nurses can request but not approve.
+- [ ] Verify Consultants and assigned Medical Officers can approve/reject
+      requests, and approved lab requests appear in the Laboratory queue.
+- [ ] Verify nursing fluid entries and medication administration outcomes are
+      append-only and visible to authorized clinical staff.
 - [ ] Sign in with each supported role and verify role-specific routing.
 - [ ] Run `flutter analyze lib test` and `flutter test` from the project root.

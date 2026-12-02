@@ -7,6 +7,8 @@ class AdminRecordField {
     this.numeric = false,
     this.initialValue,
     this.options = const [],
+    this.referenceTable,
+    this.referenceLabelColumn = 'name',
   });
 
   final String name;
@@ -15,6 +17,8 @@ class AdminRecordField {
   final bool numeric;
   final String? initialValue;
   final List<String> options;
+  final String? referenceTable;
+  final String referenceLabelColumn;
 }
 
 class AdminRecordDefinition {

@@ -4,6 +4,7 @@ export 'pages/admin_shell.dart';
 export 'pages/admin_pages.dart';
 export 'pages/doctors_registry_page.dart';
 export 'pages/admin_records_page.dart';
+export 'pages/clinical_staff_page.dart';
 export 'models/staff_member.dart';
 export 'models/staff_account_draft.dart';
 export 'models/admin_record_definition.dart';
@@ -30,6 +31,7 @@ import 'models/staff_member.dart';
 import 'pages/admin_pages.dart';
 import 'pages/doctors_registry_page.dart';
 import 'pages/admin_records_page.dart';
+import 'pages/clinical_staff_page.dart';
 import 'pages/admin_shell.dart';
 
 class AdminModuleShowcase extends StatefulWidget {
@@ -69,22 +71,35 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
       ],
     ),
     AdminRoutes.rooms: AdminRecordDefinition(
-      title: 'Rooms & Wards',
-      description: 'Room availability and rates from the room registry.',
+      title: 'Rooms',
+      description: 'Room availability, ward placement, wings and rates.',
       table: 'rooms',
       orderBy: 'room_number',
       columns: {
         'room_number': 'Room #',
         'room_type': 'Type',
-        'daily_rate': 'Daily Rate',
+        'wards': 'Ward',
+        'wing': 'Wing',
+        'daily_rate': 'Bed Fee / Day',
         'status': 'Status',
       },
       fields: [
         AdminRecordField(name: 'room_number', label: 'Room number'),
         AdminRecordField(name: 'room_type', label: 'Room type'),
         AdminRecordField(
+          name: 'ward_id',
+          label: 'Ward',
+          referenceTable: 'wards',
+          referenceLabelColumn: 'name',
+        ),
+        AdminRecordField(
+          name: 'wing',
+          label: 'Wing / area',
+          required: false,
+        ),
+        AdminRecordField(
           name: 'daily_rate',
-          label: 'Daily rate',
+          label: 'Daily fee per bed (Rs.)',
           numeric: true,
           initialValue: '0',
         ),
@@ -93,6 +108,35 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
           label: 'Status',
           initialValue: 'available',
           options: ['available', 'occupied', 'maintenance', 'inactive'],
+        ),
+      ],
+    ),
+    AdminRoutes.wards: AdminRecordDefinition(
+      title: 'Wards',
+      description:
+          'Set up General bed wards or Room Wards with daily per-bed fees.',
+      table: 'wards',
+      orderBy: 'name',
+      columns: {
+        'name': 'Ward',
+        'ward_type': 'Ward Type',
+        'room_count': 'Rooms',
+        'bed_count': 'Beds',
+        'daily_fee': 'Bed Fee',
+        'status': 'Status',
+      },
+      fields: [
+        AdminRecordField(name: 'name', label: 'Ward name'),
+        AdminRecordField(
+          name: 'ward_type',
+          label: 'Ward type',
+          options: ['General', 'Room Ward'],
+        ),
+        AdminRecordField(
+          name: 'status',
+          label: 'Status',
+          initialValue: 'active',
+          options: ['active', 'inactive', 'maintenance'],
         ),
       ],
     ),
@@ -247,6 +291,7 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
 
   String _selectedRoute = AdminRoutes.dashboard;
   String? _pendingDoctorStaffId;
+  String? _pendingClinicalRole;
   late final StaffController _staffController = StaffController(_repository);
   late final AdminDashboardController _dashboardController =
       AdminDashboardController(_repository);
@@ -305,6 +350,18 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
     setState(() => _pendingDoctorStaffId = null);
   }
 
+  void _openClinicalStaffForRole(String role) {
+    setState(() {
+      _pendingClinicalRole = role;
+      _selectedRoute = AdminRoutes.clinicalStaff;
+    });
+  }
+
+  void _clearPendingClinicalRole() {
+    if (_pendingClinicalRole == null) return;
+    setState(() => _pendingClinicalRole = null);
+  }
+
   Future<void> _resetPassword(StaffMember member, String password) async {
     _showStaffResult(await _staffController.resetPassword(member, password));
   }
@@ -328,6 +385,13 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
   }
 
   Widget _buildPage() {
+    if (_selectedRoute == AdminRoutes.clinicalStaff) {
+      return ClinicalStaffPage(
+        repository: _repository,
+        initialCreateRole: _pendingClinicalRole,
+        onInitialRoleHandled: _clearPendingClinicalRole,
+      );
+    }
     if (_selectedRoute == AdminRoutes.staff) {
       return AnimatedBuilder(
         animation: _staffController,
@@ -336,13 +400,22 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
           isLoading: _staffController.isLoading,
           errorMessage: _staffController.errorMessage,
           onRetry: _staffController.load,
-          roleOptions: const ['admin', 'consultant', 'receptionist', 'lab'],
+          roleOptions: const [
+            'admin',
+            'consultant',
+            'receptionist',
+            'lab',
+            'nurse',
+            'head_nurse',
+            'medical_officer',
+          ],
           onSearchChanged: _staffController.search,
           onAddStaff: _addStaff,
           onResetPassword: _resetPassword,
           onSetStaffStatus: _setStaffStatus,
           onDeleteStaff: _deleteStaff,
           onOpenDoctorRegistry: _openDoctorRegistryForStaff,
+          onOpenClinicalStaff: _openClinicalStaffForRole,
         ),
       );
     }

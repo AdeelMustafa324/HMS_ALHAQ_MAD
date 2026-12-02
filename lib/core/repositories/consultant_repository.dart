@@ -164,7 +164,10 @@ final class ConsultantRepository extends RepositoryBase {
           .order('service_name');
       final rooms = await supabaseClient
           .from('rooms')
-          .select('id, room_number, room_type, daily_rate, status')
+          .select(
+            'id, room_number, room_type, daily_rate, status, wards(name), '
+            'beds(id, bed_number, daily_rate, status)',
+          )
           .eq('status', 'available')
           .order('room_number');
       return AppSuccess({

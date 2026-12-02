@@ -7,11 +7,17 @@ class AdminRoutes {
   /// Staff route.
   static const staff = '/admin/staff';
 
+  /// Nursing and Medical Officer account management route.
+  static const clinicalStaff = '/admin/clinical-staff';
+
   /// Doctors route.
   static const doctors = '/admin/doctors';
 
   /// Rooms route.
   static const rooms = '/admin/rooms';
+
+  /// Wards route.
+  static const wards = '/admin/wards';
 
   /// Insurance route.
   static const insurance = '/admin/insurance';

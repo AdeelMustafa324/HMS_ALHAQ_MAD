@@ -5,6 +5,7 @@ import 'core/app_result.dart';
 import 'core/auth/auth_repository.dart';
 import 'core/auth/staff_profile.dart';
 import 'core/supabase_config.dart';
+import 'core/clinical_staff_workspace.dart';
 import 'admin/admin_module.dart';
 import 'consultant/consultant_module.dart';
 import 'laboratory/app_shell.dart';
@@ -14,12 +15,60 @@ import 'receptionist/receptionist_hub.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SupabaseConfig.validate();
+  if (!SupabaseConfig.isConfigured) {
+    runApp(const SupabaseConfigurationRequiredApp());
+    return;
+  }
   await Supabase.initialize(
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.key,
   );
   runApp(const HospitalManagementApp());
+}
+
+class SupabaseConfigurationRequiredApp extends StatelessWidget {
+  const SupabaseConfigurationRequiredApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: 'Al-Haq HMS setup',
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
+      useMaterial3: true,
+    ),
+    home: Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Card(
+            margin: const EdgeInsets.all(24),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Supabase setup required',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'The app needs the public Supabase project URL and '
+                    'publishable/anon key at build time. Configure '
+                    'SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY with '
+                    '--dart-define, then restart the app. Do not use a '
+                    'secret/service-role key.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class HospitalManagementApp extends StatefulWidget {
@@ -84,9 +133,7 @@ class _HospitalManagementAppState extends State<HospitalManagementApp> {
 
   Widget _workspace() {
     if (_isRestoringSession) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final profile = _profile;
     if (profile == null) {
@@ -122,6 +169,24 @@ class _HospitalManagementAppState extends State<HospitalManagementApp> {
         );
       case UserRole.receptionist:
         return ReceptionistHub(onLogout: _logout);
+      case UserRole.nurse:
+        return ClinicalStaffWorkspace(
+          profile: profile,
+          onLogout: _logout,
+          workspaceRole: UserRole.nurse,
+        );
+      case UserRole.headNurse:
+        return ClinicalStaffWorkspace(
+          profile: profile,
+          onLogout: _logout,
+          workspaceRole: UserRole.headNurse,
+        );
+      case UserRole.medicalOfficer:
+        return ClinicalStaffWorkspace(
+          profile: profile,
+          onLogout: _logout,
+          workspaceRole: UserRole.medicalOfficer,
+        );
     }
   }
 
@@ -203,15 +268,16 @@ class _PasswordChangeRequiredScreenState
                   decoration: const InputDecoration(
                     labelText: 'Confirm new password',
                   ),
-                  validator: (value) => value != _password.text
-                      ? 'Passwords do not match'
-                      : null,
+                  validator: (value) =>
+                      value != _password.text ? 'Passwords do not match' : null,
                 ),
                 if (_errorMessage != null) ...[
                   const SizedBox(height: 12),
                   Text(
                     _errorMessage!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 16),

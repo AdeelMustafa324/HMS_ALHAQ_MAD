@@ -11,6 +11,11 @@ staff, doctors, rooms, insurance providers, and other administrative records.
 - `lib/core/repositories/admin_repository.dart` is the Supabase data boundary.
   Doctor, room, and insurance searches are executed against their database
   tables; create and update operations use the same repository.
+- The Wards page manages wards; the Rooms page links rooms to a ward and records
+  optional wing/area names used by clinical staff assignment checks.
+- Clinical Staff Management creates and assigns Nurse, Head Nurse, and Medical
+  Officer accounts. Medical Officer assignments require an active doctor
+  profile for prescriber review.
 - `lib/admin/pages/admin_records_page.dart` provides loading, error/retry,
   empty, search, create, update, and delete UI.
 

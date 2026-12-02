@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_result.dart';
+import '../core/clinical_encounter_page.dart';
 import '../core/repositories/consultant_repository.dart';
+import '../core/repositories/clinical_workflow_repository.dart';
 
 const navy = Color(0xFF123D72);
 const blue = Color(0xFF2563EB);
@@ -64,6 +66,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
     'Fee & Room',
     'Referral Letter',
     'Discharge Summary',
+    'Clinical Requests',
   ];
   static const _titles = [
     'Consultant Patient Queue',
@@ -75,6 +78,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
     'Fee & Room Finalization',
     'Referral Letter',
     'Discharge Summary',
+    'Review Nursing Requests',
   ];
   static const _icons = [
     Icons.dashboard_outlined,
@@ -86,6 +90,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
     Icons.payments_outlined,
     Icons.description_outlined,
     Icons.article_outlined,
+    Icons.rule_folder_outlined,
   ];
 
   final _repository = const ConsultantRepository();
@@ -706,7 +711,19 @@ class _ConsultantShellState extends State<ConsultantShell> {
     5 => _labResultsPage(),
     6 => _decisionPage(),
     7 => _documentPage('referral', 'Referral letter'),
-    _ => _documentPage('discharge', 'Discharge summary'),
+    8 => _documentPage('discharge', 'Discharge summary'),
+    _ =>
+      _selectedEncounter!['encounter_type'] != 'inpatient' ||
+              _selectedEncounter!['status'] != 'admitted'
+          ? _card(
+              child: const Text(
+                'Clinical order requests are available for active inpatient encounters.',
+              ),
+            )
+          : ClinicalRequestReviewPanel(
+              encounterId: _selectedEncounter!['id'] as String,
+              gateway: const ClinicalWorkflowRepository(),
+            ),
   };
 
   Widget _patientBanner() {
@@ -844,11 +861,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    _showResult(
-      result,
-      'Consultation saved.',
-      retry: _saveConsultation,
-    );
+    _showResult(result, 'Consultation saved.', retry: _saveConsultation);
   }
 
   Widget _historyPage() => Column(
@@ -1048,11 +1061,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
       _saving = false;
       if (result is AppSuccess<void>) _prescriptionItems.clear();
     });
-    _showResult(
-      result,
-      'Prescription saved.',
-      retry: _savePrescription,
-    );
+    _showResult(result, 'Prescription saved.', retry: _savePrescription);
     if (result is AppSuccess<void>) await _loadPage();
   }
 
@@ -1118,11 +1127,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    _showResult(
-      result,
-      'Lab orders saved.',
-      retry: _saveLabOrders,
-    );
+    _showResult(result, 'Lab orders saved.', retry: _saveLabOrders);
   }
 
   Widget _labResultsPage() => Column(
@@ -1236,16 +1241,27 @@ class _ConsultantShellState extends State<ConsultantShell> {
                           ),
                           validator: (value) =>
                               value == null ? 'Select an available room' : null,
-                          items: _rooms
-                              .map(
-                                (room) => DropdownMenuItem(
-                                  value: room['id'] as String,
-                                  child: Text(
-                                    '${room['room_number']} · ${room['room_type']}',
-                                  ),
-                                ),
-                              )
-                              .toList(),
+                          items: _rooms.map((room) {
+                            final beds = (room['beds'] as List? ?? const [])
+                                .whereType<Map>()
+                                .toList();
+                            final availableBeds = beds
+                                .where((bed) => bed['status'] == 'available')
+                                .length;
+                            final ward = (room['wards'] as Map?)?['name'];
+                            final dailyRate = room['daily_rate'] ?? 0;
+                            return DropdownMenuItem(
+                              value: room['id'] as String,
+                              child: Text(
+                                '${room['room_number']} · '
+                                '${room['room_type']}'
+                                '${ward == null ? '' : ' · $ward'}'
+                                ' · $availableBeds/${beds.length} beds'
+                                ' · Rs. $dailyRate/bed/day',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
                           onChanged: (value) => setState(() => _roomId = value),
                         ),
                 ),
@@ -1289,11 +1305,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    _showResult(
-      result,
-      'Fee and room decision saved.',
-      retry: _saveDecision,
-    );
+    _showResult(result, 'Fee and room decision saved.', retry: _saveDecision);
   }
 
   Widget _documentPage(String type, String title) => Column(
@@ -1353,11 +1365,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    _showResult(
-      result,
-      'Document saved.',
-      retry: () => _saveDocument(type),
-    );
+    _showResult(result, 'Document saved.', retry: () => _saveDocument(type));
   }
 
   Widget _recordsCard({
@@ -1465,10 +1473,7 @@ class _ConsultantShellState extends State<ConsultantShell> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(message),
-            action: SnackBarAction(
-              label: 'Retry',
-              onPressed: () => retry(),
-            ),
+            action: SnackBarAction(label: 'Retry', onPressed: () => retry()),
           ),
         );
     }

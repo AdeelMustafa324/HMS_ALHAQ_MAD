@@ -51,34 +51,48 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   bool collapsed = false;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    body: Row(
-      children: [
-        if (!collapsed)
-          SizedBox(
-            width: AppSpacing.sidebarWidth,
-            child: _Sidebar(
-              item: widget.selectedRoute,
-              onNavigate: widget.onNavigate,
-              adminName: widget.adminName,
-              onLogout: widget.onLogout,
-            ),
-          ),
-        Expanded(
-          child: Column(
-            children: [
-              _TopBar(
-                onToggle: () => setState(() => collapsed = !collapsed),
-                adminName: widget.adminName,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final mobile = constraints.maxWidth < 800;
+      final sidebar = _Sidebar(
+        item: widget.selectedRoute,
+        onNavigate: widget.onNavigate,
+        adminName: widget.adminName,
+        onLogout: widget.onLogout,
+      );
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: mobile
+            ? AppBar(
+                title: Text(
+                  AppStrings.moduleTitle,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )
+            : null,
+        drawer: mobile ? Drawer(child: sidebar) : null,
+        body: Row(
+          children: [
+            if (!mobile && !collapsed)
+              SizedBox(width: AppSpacing.sidebarWidth, child: sidebar),
+            Expanded(
+              child: Column(
+                children: [
+                  if (!mobile)
+                    _TopBar(
+                      onToggle: () => setState(() => collapsed = !collapsed),
+                      adminName: widget.adminName,
+                    ),
+                  Expanded(child: widget.child),
+                ],
               ),
-              Expanded(child: widget.child),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
-    ),
+      );
+    },
   );
 }
 
@@ -107,15 +121,17 @@ class _Sidebar extends StatelessWidget {
         Icons.people_outline,
       ),
       const AdminMenuItem(
+        '/admin/clinical-staff',
+        'Clinical Staff Management',
+        Icons.medical_information_outlined,
+      ),
+      const AdminMenuItem(
         '/admin/doctors',
         AppStrings.doctors,
         Icons.medical_services_outlined,
       ),
-      const AdminMenuItem(
-        '/admin/rooms',
-        AppStrings.rooms,
-        Icons.meeting_room_outlined,
-      ),
+      const AdminMenuItem('/admin/rooms', 'Rooms', Icons.meeting_room_outlined),
+      const AdminMenuItem('/admin/wards', 'Wards', Icons.apartment_outlined),
       const AdminMenuItem(
         '/admin/insurance',
         AppStrings.insurance,
@@ -175,11 +191,14 @@ class _Sidebar extends StatelessWidget {
             ),
           ),
           if (onLogout != null)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.logout),
-              title: const Text('Log out'),
-              onTap: onLogout,
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.logout),
+                title: const Text('Log out'),
+                onTap: onLogout,
+              ),
             ),
           Text(adminName, style: AppTextStyles.caption),
         ],

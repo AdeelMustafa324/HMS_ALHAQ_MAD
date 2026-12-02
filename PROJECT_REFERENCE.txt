@@ -1,0 +1,1057 @@
+AL-HAQ HMS PROJECT REFERENCE
+============================
+Generated: 2026-12-01
+Migration files read: 001_core_identity.sql through 009_doctor_account_linking.sql
+This file is generated from the repository code and should be regenerated when code changes.
+Secret values, keys, tokens and passwords are intentionally omitted.
+
+1. PROJECT OVERVIEW
+===================
+Name:
+  Al-Haq Eye, Maternity & General Hospital HMS (Al-Haq HMS).
+
+Purpose:
+  Hospital management system for staff login, administration, reception,
+  consultant clinical work, and laboratory work.
+
+Technology:
+  Flutter and Dart; Supabase Flutter client; Supabase Auth; PostgreSQL;
+  Supabase Edge Functions written in TypeScript/Deno; Node.js bootstrap script.
+
+State management:
+  StatefulWidget and ChangeNotifier. AppResult<T> carries success or failure.
+  No external state-management package is used.
+
+Target platforms:
+  The repository contains Flutter Android, iOS, web and Windows platform files.
+  The documented run command targets web, but other platform targets are present.
+
+Module status:
+  Admin              LIVE ON DATABASE for dashboard, staff, doctors, rooms,
+                     insurance, laboratory catalogue, fees, procedures, audit
+                     and reports.
+  Receptionist       PARTLY. Repository calls and realtime token/bed streams
+                     exist, but most screen UI is preview/sample content.
+  Consultant         PARTLY. Consultant repository, ownership checks and
+                     consultation saves are live; several UI areas are incomplete.
+  Laboratory         LIVE ON DATABASE for queue, order reads, alerts and
+                     result RPC; clinical reference ranges need verification.
+  Authentication     LIVE subject to deployed Edge Functions and configuration.
+
+Known limitations:
+  The test project is documented as not configured or migrated by this repository.
+  Receptionist, Consultant and Laboratory screens must not all be assumed to have
+  complete CRUD just because their repository or preview UI exists.
+  Offline handling is not implemented. Clinical reference ranges are unseeded.
+
+2. ARCHITECTURE
+================
+Layers:
+  Screens/pages:
+    Flutter widgets in lib/admin, lib/receptionist, lib/consultant and
+    lib/laboratory display forms, queues and records.
+  Controllers:
+    Admin ChangeNotifier controllers coordinate loading, search and CRUD state.
+    Other modules mostly keep state in StatefulWidget classes.
+  Repositories:
+    lib/core/repositories is the typed data boundary for PostgREST, streams,
+    RPC calls and Edge Function calls.
+  Supabase client:
+    lib/core/supabase_client.dart exposes the initialized Supabase client.
+  Database:
+    PostgreSQL tables, constraints, views, triggers, RPCs and RLS policies.
+  Edge Functions:
+    Credential operations use the server-only secret and Supabase Auth admin API.
+
+Login flow:
+  username
+      -> trim and lowercase
+      -> username@hms.local
+      -> Supabase Auth signInWithPassword
+      -> staff_profiles by Auth user id
+      -> require active status and parse role
+      -> forced password screen if must_change_password
+      -> role workspace routing
+
+Data flow:
+  username -> hidden @hms.local email -> Supabase Auth
+  -> staff_profiles role -> module routing -> repository -> database with RLS.
+
+Application startup:
+  main.dart calls WidgetsFlutterBinding.ensureInitialized, validates
+  supabase_config.dart dart-defines, initializes Supabase, then runs the app.
+  HospitalManagementApp restores the current Auth session and loads its profile.
+  A missing or invalid profile signs the session out. Profile role selects the
+  Admin, Receptionist, Consultant or Laboratory workspace.
+
+Error handling:
+  Repository operations return AppSuccess or AppFailure.
+  userFriendlyError translates PostgrestException and AuthException messages and
+  uses a generic message for other exceptions. Screens show error and retry UI.
+  Edge Functions return JSON error messages and HTTP status codes.
+
+3. DIRECTORY TREE
+==================
+Root files:
+  README.md                 Setup, bootstrap and current integration notes.
+  README_ADMIN_MODULE.md    Admin module data-flow notes.
+  analysis_options.yaml     Dart analyzer configuration.
+  flutter_application_1.iml Flutter project metadata.
+  hms_secrets.env           Local secret/config file; values are not documented.
+  instructions.txt          Project instructions; exact use is UNKNOWN.
+  package.json              Node dependency manifest for Supabase server client.
+  package-lock.json         Locked Node dependency versions.
+  pubspec.yaml              Flutter/Dart dependencies and project metadata.
+  pubspec.lock              Locked Dart dependency versions.
+  .gitignore                Git ignore rules.
+  .metadata                  Flutter project metadata.
+  .flutter-plugins-dependencies Flutter generated plugin metadata.
+
+lib/:
+  main.dart                 Startup, session restoration and role routing.
+  login_screen.dart         Username/password sign-in form.
+  admin/                    Administrator workspace.
+    admin_module.dart       Admin entry point and record route wiring.
+    admin_routes.dart       Admin route definitions.
+    controllers/             Admin dashboard, records and staff controllers.
+      admin_dashboard_controller.dart Loads summary, doctor load and audit data.
+      admin_records_controller.dart   Generic Admin list/create/update/delete.
+      staff_controller.dart            Staff search and account actions.
+    core/constants/          Admin colors, spacing, strings and text styles.
+    core/widgets/            Shared Admin widgets.
+    models/                  Admin DTOs and record definitions.
+    pages/                   Admin shell, dashboard, registries and record pages.
+  core/                     Shared application and data services.
+    app_result.dart          Result type and user-safe error helper.
+    supabase_client.dart     Shared Supabase client accessor.
+    supabase_config.dart     SUPABASE_URL and SUPABASE_KEY reader/validator.
+    auth/                    Auth gateway and StaffProfile role model.
+    repositories/            Admin, Consultant, Laboratory, Receptionist and base.
+  consultant/consultant_module.dart Consultant shell and clinical pages in one file.
+  laboratory/                Laboratory shell, models, theme, screens and widgets.
+  receptionist/              Reception screens and preview/live integration views.
+
+supabase/:
+  all_migrations.sql        Combined 001-006 schema for a fresh project.
+  README_SQL_EDITOR.md      Fresh-project SQL Editor procedure and warnings.
+  config.toml               Edge Function settings; all five set verify_jwt=false.
+  migrations/                Ordered source migrations 001 through 009.
+  functions/                 create, reset, status, delete and own-password APIs.
+    _shared/admin_auth.ts    CORS, admin authorization and request validation.
+  .temp/                     Supabase CLI local metadata; not application source.
+
+scripts/:
+  bootstrap_admin.mjs        One-time Auth admin and staff_profiles bootstrap.
+
+test/:
+  widget_test.dart           Tests first-login password-change gating.
+
+Detailed file purposes:
+ lib/admin/admin_module.dart     Admin entry and record definitions.
+ lib/admin/admin_routes.dart     Admin route constants.
+ lib/admin/controllers/admin_dashboard_controller.dart Dashboard data state.
+ lib/admin/controllers/admin_records_controller.dart Generic record state.
+ lib/admin/controllers/staff_controller.dart Staff account state/actions.
+ lib/admin/core/constants/app_colors.dart Admin color constants.
+ lib/admin/core/constants/app_spacing.dart Admin spacing constants.
+ lib/admin/core/constants/app_strings.dart Admin UI strings.
+ lib/admin/core/constants/app_text_styles.dart Admin text styles.
+ lib/admin/core/widgets/admin_widgets.dart Shared Admin widgets.
+ lib/admin/models/activity_log_entry.dart Activity log model.
+ lib/admin/models/admin_record_definition.dart Generic record metadata.
+ lib/admin/models/dashboard_stats.dart Dashboard statistic model.
+ lib/admin/models/doctor.dart Doctor model.
+ lib/admin/models/insurance_provider.dart Insurance provider model.
+ lib/admin/models/room_unit.dart Room/bed model.
+ lib/admin/models/staff_account_draft.dart New account input model.
+ lib/admin/models/staff_member.dart Staff account model.
+ lib/admin/pages/admin_pages.dart Admin page exports/configuration.
+ lib/admin/pages/admin_records_page.dart Generic CRUD page.
+ lib/admin/pages/admin_shell.dart Admin navigation shell.
+ lib/admin/pages/dashboard/dashboard_page.dart Dashboard UI.
+ lib/admin/pages/doctors/doctors_page.dart Doctor list UI.
+ lib/admin/pages/doctors_registry_page.dart Doctor account registry UI.
+ lib/admin/pages/insurance_providers/insurance_page.dart Provider UI.
+ lib/admin/pages/rooms_wards/rooms_page.dart Room and ward UI.
+ lib/admin/pages/user_management/staff_page.dart Staff management UI.
+ lib/consultant/consultant_module.dart Consultant shell and clinical pages.
+ lib/core/app_result.dart Result type and error helper.
+ lib/core/supabase_client.dart Supabase client accessor.
+ lib/core/supabase_config.dart Compile-time public config reader.
+ lib/core/auth/auth_repository.dart Auth and profile repository.
+ lib/core/auth/staff_profile.dart Role and staff profile model.
+ lib/core/repositories/repository_base.dart Shared PostgREST helpers.
+ lib/core/repositories/admin_repository.dart Admin data boundary.
+ lib/core/repositories/consultant_repository.dart Consultant data boundary.
+ lib/core/repositories/laboratory_repository.dart Laboratory data boundary.
+ lib/core/repositories/receptionist_repository.dart Reception data boundary.
+ lib/laboratory/app_shell.dart Laboratory navigation shell.
+ lib/laboratory/models.dart Laboratory order/result models.
+ lib/laboratory/theme.dart Laboratory theme.
+ lib/laboratory/screens/test_queue_screen.dart Realtime order queue.
+ lib/laboratory/screens/enter_result_screen.dart Result entry UI.
+ lib/laboratory/screens/report_screen.dart PDF report preview.
+ lib/laboratory/widgets/common.dart Shared laboratory widgets.
+ lib/receptionist/receptionist_hub.dart Reception navigation hub.
+ lib/receptionist/bed_allocation_view.dart Bed allocation view.
+ lib/receptionist/billing_view.dart Billing view.
+ lib/receptionist/cnic_lookup_view.dart National-ID lookup view.
+ lib/receptionist/discharge_billing_view.dart Discharge billing view.
+ lib/receptionist/insurance_claim_view.dart Insurance claim view.
+ lib/receptionist/live_records_view.dart Live records view.
+ lib/receptionist/print_slip_view.dart Print slip view.
+ lib/receptionist/register_patient_view.dart Patient registration view.
+ lib/receptionist/reprint_center_view.dart Reprint view.
+ lib/receptionist/token_queue_view.dart Token queue view.
+ lib/receptionist/verification_view.dart Verification view.
+ supabase/README_SQL_EDITOR.md Fresh-project SQL instructions.
+ supabase/all_migrations.sql Combined base schema script.
+ supabase/config.toml Edge Function configuration.
+ supabase/migrations/001_core_identity.sql Identity schema.
+ supabase/migrations/002_patients_and_encounters.sql Patient schema.
+ supabase/migrations/003_laboratory.sql Laboratory schema.
+ supabase/migrations/004_rooms_and_admissions.sql Room schema.
+ supabase/migrations/005_billing_and_insurance.sql Billing schema.
+ supabase/migrations/006_operations_audit_and_views.sql Operations schema/views.
+ supabase/migrations/007_consultant_encounter_isolation.sql Consultant isolation.
+ supabase/migrations/008_laboratory_queue_results.sql Lab result security/RPC.
+ supabase/migrations/009_doctor_account_linking.sql Doctor account linking.
+ supabase/functions/_shared/admin_auth.ts Shared Edge Function authorization.
+ supabase/functions/create-staff/index.ts Staff creation endpoint.
+ supabase/functions/reset-password/index.ts Password reset endpoint.
+ supabase/functions/set-staff-status/index.ts Status endpoint.
+ supabase/functions/delete-staff/index.ts Staff deletion endpoint.
+ supabase/functions/change-own-password/index.ts Own-password endpoint.
+ scripts/bootstrap_admin.mjs Initial administrator bootstrap.
+ test/widget_test.dart First-login widget test.
+
+Unused folders:
+  The README mentions an integrate/ directory as separate projects, but no
+  integrate/ directory exists in this checkout. Nothing imports it.
+  Build/, node_modules/ and generated platform assets are not application source.
+
+4. CONFIGURATION AND KEYS
+=========================
+Variables (names only):
+  SUPABASE_URL:
+    Read by lib/core/supabase_config.dart as a compile-time dart-define.
+    Also read from the process environment by scripts/bootstrap_admin.mjs.
+  SUPABASE_KEY:
+    Read by lib/core/supabase_config.dart as a compile-time dart-define.
+    It is the publishable/anon client key and is safe for the Flutter app when
+    protected by database RLS. No value is included here.
+  SUPABASE_SECRET_KEY:
+    Read by scripts/bootstrap_admin.mjs only. Owner-only service credential.
+  HMS_SUPABASE_SECRET_KEY:
+    Read by Edge Functions from Deno.env. Owner-only service credential.
+  HMS_BOOTSTRAP_ADMIN_PASSWORD:
+    Read by scripts/bootstrap_admin.mjs only. Do not record its value here.
+
+Passing configuration:
+  run_web.ps1 is not present in this checkout; its implementation is UNKNOWN.
+  The documented equivalent is:
+    flutter run --dart-define=SUPABASE_URL=<public-url>
+      --dart-define=SUPABASE_KEY=<publishable-key>
+  Never pass a secret key to Flutter or commit any secret value.
+
+Rotation:
+  Rotate owner-only keys in the Supabase project and hosting environment,
+  update the process/Edge Function environment, redeploy functions, and remove
+  old values. Rebuild or rerun Flutter with the new public URL/key if changed.
+  Bootstrap credentials are one-time and must be cleared from the environment.
+
+5. AUTHENTICATION AND ROLES
+============================
+Username mapping:
+  Input is trimmed and lowercased. Auth email is username@hms.local.
+  staff_profiles stores username, not a password. Auth stores credentials.
+
+Roles:
+  admin       Administrator workspace and full administrative access.
+  receptionist Reception and shared operational patient access.
+  consultant  Doctor clinical workspace limited to assigned encounters.
+  lab         Laboratory queue and assigned laboratory result work.
+
+Forced password change:
+  New and reset accounts have must_change_password=true. The app blocks the
+  workspace and calls change-own-password. The Edge Function changes the Auth
+  password and clears the profile flag, then the app reloads the profile.
+
+Staff lifecycle:
+  create-staff creates Auth user and staff profile; active administrators call it.
+  reset-password changes Auth password and sets must_change_password=true.
+  set-staff-status changes profile status and Auth ban state; administrators call.
+  delete-staff unlinks linked doctor profiles, then deletes the Auth user; admins
+  call it and cannot delete themselves.
+  change-own-password is callable by the authenticated active staff member only.
+
+Doctor link:
+  doctors.staff_profile_id is optional but unique. Migration 009 requires a
+  linked account to have role consultant and prevents role changes while linked.
+  ConsultantRepository checks the current staff profile, then finds doctors where
+  staff_profile_id equals the current Auth user id. An inactive doctor is denied.
+  Admin doctor registration may create a consultant account and then link it.
+
+6. DATABASE SCHEMA
+==================
+All tables use UUID ids with gen_random_uuid unless stated otherwise. The
+following is the source schema, grouped by migration. Columns are shown as
+name type and important constraints.
+
+001_core_identity.sql
+  roles: id uuid PK; name text NOT NULL UNIQUE; display_name text NOT NULL;
+    created_at/updated_at timestamptz NOT NULL DEFAULT now(); name is one of
+    admin, receptionist, consultant, lab.
+  departments: id uuid PK; name text NOT NULL UNIQUE; description text;
+    status text NOT NULL DEFAULT active CHECK active/disabled; timestamps.
+  staff_profiles: id uuid PK FK auth.users CASCADE; username text NOT NULL UNIQUE
+    and lowercase; full_name text NOT NULL; role text NOT NULL FK roles(name);
+    department_id uuid FK departments SET NULL; status active/disabled;
+    must_change_password boolean NOT NULL DEFAULT false; last_login_at timestamptz;
+    timestamps.
+  doctors: id uuid PK; staff_profile_id uuid UNIQUE FK staff_profiles SET NULL;
+    department_id uuid FK departments SET NULL; full_name/category/specialization
+    text NOT NULL; status active/on_leave/inactive; timestamps.
+  Indexes: staff_profiles_role_status_idx, staff_profiles_full_name_idx,
+    doctors_name_status_idx, doctors_department_status_idx.
+
+002_patients_and_encounters.sql
+  patients: id uuid PK; medical_record_number text NOT NULL UNIQUE with generated
+    MR default; full_name, guardian_name, guardian_relation, national_id, phone,
+    gender, city, address text NOT NULL; created_by FK staff_profiles; timestamps.
+    gender is male/female/other.
+  encounters: id uuid PK; patient_id FK patients RESTRICT; doctor_id FK doctors
+    SET NULL; receptionist_id FK staff_profiles; encounter_type opd/emergency/
+    inpatient; token_number UNIQUE; chief_complaint NOT NULL; status waiting,
+    in_consultation, admitted, completed, discharged or cancelled; started_at
+    DEFAULT now; completed_at; timestamps.
+  triage_vitals: id uuid PK; encounter_id UNIQUE FK encounters CASCADE;
+    blood_pressure text NOT NULL; pulse_rate, temperature, weight_kg numeric
+    greater than zero; recorded_by FK staff_profiles; timestamps.
+  consultation_notes: id uuid PK; encounter_id UNIQUE FK encounters CASCADE;
+    doctor_id FK doctors; clinical_examination, provisional_diagnosis and
+    treatment_plan NOT NULL; medical_history/follow_up_remarks optional; timestamps.
+  prescriptions: id uuid PK; encounter_id FK encounters CASCADE; doctor_id FK
+    doctors; issued_at and timestamps.
+  prescription_items: id uuid PK; prescription_id FK prescriptions CASCADE;
+    medicine_name, strength_dose, frequency, route, duration NOT NULL;
+    instructions optional; timestamps.
+  Functions/triggers: assign_encounter_token; encounters_assign_token;
+    is_assigned_consultant; is_assigned_patient.
+  Indexes: patients_name_idx, patients_phone_idx, encounters_patient_started_idx,
+    encounters_doctor_status_idx, encounters_status_started_idx,
+    encounters_receptionist_idx.
+
+003_laboratory.sql
+  lab_tests: id uuid PK; code and name text NOT NULL UNIQUE; specimen text
+    NOT NULL DEFAULT ''; status active/inactive; timestamps.
+  lab_test_parameters: id uuid PK; lab_test_id FK lab_tests CASCADE; name NOT NULL;
+    unit and numeric reference_low/reference_high/critical_low/critical_high;
+    clinical_verification_required boolean NOT NULL DEFAULT true; timestamps;
+    unique lab_test_id,name and ordered range checks.
+  lab_orders: id uuid PK; encounter_id FK encounters CASCADE; lab_test_id FK
+    lab_tests RESTRICT; ordered_by FK doctors; assigned_lab_staff_id FK staff
+    SET NULL; priority routine/stat; status pending/in_progress/completed/cancelled;
+    ordered_at/completed_at and timestamps; unique encounter_id,lab_test_id.
+  lab_results: id uuid PK; lab_order_id FK lab_orders CASCADE; optional parameter
+    FK lab_test_parameters SET NULL; parameter_name/result_value NOT NULL;
+    flag default unverified and limited to six values; observations optional;
+    entered_by FK staff_profiles; timestamps; unique order,parameter_name.
+  critical_alerts: id uuid PK; lab_order_id FK lab_orders CASCADE;
+    lab_result_id UNIQUE FK lab_results CASCADE; message NOT NULL; optional
+    acknowledgement staff/time; timestamps.
+  Indexes: lab_tests_name_status_idx, lab_parameters_test_idx,
+    lab_orders_status_priority_time_idx, lab_orders_assignee_status_idx,
+    lab_orders_encounter_idx, lab_results_order_idx,
+    critical_alerts_acknowledged_idx.
+  Functions: is_lab_assigned_encounter; is_lab_assigned_patient.
+
+004_rooms_and_admissions.sql
+  wards: id uuid PK; name and ward_type NOT NULL; status active/inactive/
+    maintenance; timestamps.
+  rooms: id uuid PK; ward_id FK wards SET NULL; room_number UNIQUE NOT NULL;
+    room_type NOT NULL; daily_rate numeric(12,2) DEFAULT 0 and nonnegative;
+    status available/occupied/maintenance/inactive; timestamps.
+  beds: id uuid PK; room_id FK rooms RESTRICT; bed_number NOT NULL; status
+    available/occupied/maintenance/inactive; timestamps; unique room_id,bed_number.
+  admissions: id uuid PK; encounter_id UNIQUE FK encounters RESTRICT; patient_id
+    FK patients RESTRICT; bed_id FK beds RESTRICT; admitted_by FK staff_profiles;
+    admission_reason NOT NULL; status admitted/discharged/cancelled; admitted_at,
+    discharged_at; timestamps; discharge-time consistency check.
+  Indexes: admissions_one_active_per_bed_idx unique partial, rooms_ward_status_idx,
+    beds_status_room_idx, admissions_patient_status_idx, admissions_admitted_at_idx.
+  Triggers/functions: admissions_sync_bed_status uses sync_bed_status_from_admission;
+    admissions_release_bed_after_delete uses release_bed_after_admission_delete.
+
+005_billing_and_insurance.sql
+  insurance_providers: id uuid PK; name UNIQUE NOT NULL; contact_info default '';
+    status active/inactive; timestamps.
+  insurance_plans: id uuid PK; provider_id FK providers CASCADE; name/plan_type
+    NOT NULL; annual_limit optional nonnegative; status; timestamps; unique provider,name.
+  insurance_required_documents: id uuid PK; plan_id FK plans CASCADE; document_name
+    NOT NULL; required boolean DEFAULT true; timestamps; unique plan,document_name.
+  fee_schedules: id uuid PK; fee_code UNIQUE, service_name NOT NULL; department_id
+    FK SET NULL; amount numeric(12,2) nonnegative; effective dates; status; timestamps.
+  invoices: id uuid PK; invoice_number UNIQUE NOT NULL; patient_id FK RESTRICT;
+    encounter_id FK SET NULL; insurance_claim_id uuid; created_by FK staff_profiles;
+    subtotal/discount default 0; total nonnegative; status unpaid/partially_paid/
+    paid/void; issued_at and timestamps.
+  invoice_items: id uuid PK; invoice_id FK CASCADE; fee_schedule_id FK SET NULL;
+    description NOT NULL; quantity default 1 positive; unit_amount/line_total
+    nonnegative; timestamps.
+  payments: id uuid PK; invoice_id FK RESTRICT; received_by FK staff_profiles;
+    amount positive; payment_mode cash/card/bank_transfer/insurance; reference;
+    status pending/completed/reversed; paid_at and timestamps.
+  insurance_claims: id uuid PK; patient_id/encounter_id/plan_id FKs RESTRICT;
+    invoice_id FK SET NULL; claim_number UNIQUE; requested_amount positive;
+    status draft/submitted/under_review/verified/approved/rejected/paid;
+    submitted_by FK, submitted/review fields; timestamps.
+  claim_documents: id uuid PK; claim_id FK CASCADE; required_document_id FK SET NULL;
+    document_name/storage_path NOT NULL; verification status; verifier/time;
+    timestamps; storage_path UNIQUE.
+  Indexes: provider name/status, plan provider/status, fee department/status and
+    effective dates, invoice patient/date and status/date, payment invoice/date,
+    claim patient/status and encounter, claim document claim/status.
+
+006_operations_audit_and_views.sql
+  procedure_checklists: id uuid PK; code and procedure_name UNIQUE NOT NULL;
+    department FK SET NULL; status; timestamps.
+  procedure_checklist_items: id uuid PK; checklist_id FK CASCADE; description
+    NOT NULL; sort_order default 0; required default true; timestamps; unique order.
+  procedure_cases: id uuid PK; encounter_id FK RESTRICT; checklist_id FK SET NULL;
+    procedure_name NOT NULL; scheduled_at; status scheduled/in_progress/completed/
+    cancelled; assigned_to FK staff SET NULL; notes; timestamps.
+  procedure_case_checklist_items: id uuid PK; procedure_case_id FK CASCADE;
+    checklist_item_id FK; description NOT NULL; completed default false;
+    completed_by/time; timestamps; unique case,item.
+  generated_documents: id uuid PK; patient_id FK RESTRICT; encounter_id FK SET NULL;
+    document_type/title/storage_path NOT NULL; storage_path UNIQUE; generated_by FK;
+    generated_at and timestamps.
+  print_logs: id uuid PK; optional generated_document/patient/encounter FKs SET NULL;
+    document_type and printed_by NOT NULL; printed_at and timestamps.
+  audit_logs: id uuid PK; actor_id FK SET NULL; actor_username; action INSERT/
+    UPDATE/DELETE; table_name/record_id NOT NULL; changed_columns text[] default {};
+    occurred_at and timestamps.
+  Indexes: procedure status/time and encounter, generated patient/date, print
+    patient/date and actor/date, audit table/record/time and actor/time.
+  Function audit_row_change attaches audit triggers to operational tables.
+  Views: admin_dashboard_summary, admin_doctor_load,
+    admin_operational_report_summary. See section 9 for their SQL logic.
+
+007_consultant_encounter_isolation.sql
+  consultant_encounter_decisions: id uuid PK; encounter_id UNIQUE FK encounters
+    CASCADE; doctor_id FK doctors; optional fee_schedule_id FK RESTRICT; fee_waived
+    default false; routing_decision discharge/admit/ot/referral; optional room FK
+    RESTRICT; reason default ''; timestamps; fee and room checks.
+  consultant_documents: id uuid PK; encounter_id FK CASCADE; doctor_id FK doctors;
+    document_type referral/discharge; content NOT NULL and nonblank; timestamps;
+    unique encounter_id,document_type.
+  Index: consultant_documents_doctor_type_idx.
+  Functions: current_doctor_id; revised ownership helpers; save_consultation;
+    save_consultant_prescription. Triggers update decision/document timestamps.
+
+008_laboratory_queue_results.sql
+  Revises lab ownership helpers and RLS. Adds save_lab_order_results(target_order
+  uuid, result_data jsonb), a security-definer validated laboratory write that
+  calculates flags from configured ranges, upserts results, creates alerts for
+  critical values and completes the order.
+
+009_doctor_account_linking.sql
+  Adds optional doctors columns: qualification, registration_number,
+  consultation_fee, contact_phone, availability. Adds partial unique index
+  doctors_staff_profile_id_unique. Adds link-validation and role-preservation
+  triggers/functions and admin_doctor_columns() RPC.
+
+7. SECURITY (RLS)
+=================
+RLS is enabled on every application table in the migrations. The SQL grants
+authenticated CRUD broadly, but policies restrict effective access.
+
+Policy summary by table:
+  roles: active staff select; admins all.
+  departments: active staff select; admins all.
+  staff_profiles: staff select own active row; admins select all. Edge Functions
+    perform account mutations with server credentials.
+  doctors: active staff select; admins all.
+  patients: admin/receptionist/assigned consultant select; receptionist/admin
+    insert/update; admin delete. Lab staff see only patients tied to lab orders.
+  encounters: admin/receptionist/own receptionist/assigned consultant select and
+    update; receptionist/admin insert; admin delete. Lab staff see assigned orders.
+  triage_vitals: admin/receptionist/assigned consultant read/update; authorized
+    staff insert; admin delete.
+  consultation_notes, prescriptions, prescription_items: admin and assigned
+    consultant only; consultant writes require current doctor ownership.
+  lab_tests and parameters: active staff read; admin all.
+  lab_orders: admin, receptionist, assigned lab staff and assigned consultant
+    read; consultant inserts/updates own orders; lab updates assigned orders;
+    admin deletes.
+  lab_results: admin, assigned lab staff and assigned consultant read; lab manages;
+    admin all.
+  critical_alerts: authorized clinical readers; lab creates; lab/assigned
+    consultant acknowledges; admin deletes.
+  wards, rooms, beds: active staff read; admin all.
+  admissions: admin/receptionist/assigned consultant read; receptionist writes;
+    admin deletes.
+  insurance providers/plans/required documents/fee schedules: active staff read;
+    admin all.
+  invoices: admin/receptionist/assigned consultant read; receptionist writes;
+    admin deletes.
+  invoice_items: admin/receptionist and assigned consultant read; admin/receptionist
+    manage.
+  payments: admin/receptionist and assigned consultant read; receptionist insert;
+    admin all.
+  insurance_claims: admin/receptionist/assigned consultant read; receptionist
+    insert/update; admin delete.
+  claim_documents: admin/receptionist/assigned consultant read; receptionist
+    manage.
+  procedure checklists/items: active staff read; admin manage.
+  procedure_cases and case items: admin, receptionist, assigned consultant read;
+    same authorized roles manage.
+  generated_documents: admin/receptionist/assigned consultant read; active
+    authorized creator insert; admin update/delete.
+  print_logs: admin read/manage; active staff insert their own print log.
+  audit_logs: admin read only through policy.
+  consultant_encounter_decisions/documents: assigned consultant and admin manage.
+
+Role-by-table access matrix:
+  Table group                         Admin  Receptionist  Consultant  Lab
+  Identity/catalogue                  CRUD   R             R           R
+  Patients/encounters                 CRUD   CRU           assigned R  assigned R
+  Triage                              CRUD   CRU           assigned RU assigned R
+  Consultation/prescriptions          CRUD   -             own CRUD    -
+  Laboratory catalogue                CRUD   R             R           R
+  Lab orders                          CRUD   R             own CRU    assigned RU
+  Lab results/alerts                  CRUD   R             own R       assigned CRUD
+  Wards/rooms/beds                    CRUD   R             R           R
+  Admissions                          CRUD   CRU           assigned R  -
+  Billing/claims                      CRUD   CRU           assigned R  -
+  Procedures/documents                CRUD   CRU           assigned CRUD -
+  Audit logs                          R      -             -           -
+  C=insert/create, R=select, U=update, D=delete; "-" means no policy.
+
+Receptionists share data because their select policies use the receptionist
+role, not receptionist_id. A consultant is restricted through
+is_assigned_consultant/current_doctor_id and therefore sees only encounters whose
+doctor_id is their linked doctor. The Lab role is narrowed to assigned or
+unassigned lab orders and their related patient/encounter data.
+
+8. MODULES
+==========
+Admin:
+  Screens: lib/admin/pages/admin_shell.dart (workspace shell);
+    dashboard/dashboard_page.dart (metrics and activity);
+    doctors/doctors_page.dart and doctors_registry_page.dart (doctor registry);
+    rooms_wards/rooms_page.dart (rooms/wards/beds);
+    insurance_providers/insurance_page.dart (providers);
+    user_management/staff_page.dart (staff accounts);
+    admin_records_page.dart and admin_pages.dart (generic records).
+  Controller: AdminDashboardController, AdminRecordsController, StaffController.
+  Repository: core/repositories/admin_repository.dart.
+  Tables/views: staff_profiles, doctors, rooms, insurance_providers, lab_tests,
+    fee_schedules, procedure_checklists, audit_logs, print_logs and admin views.
+  Realtime: no Admin repository stream is used.
+  Status: live database integration; gaps include whatever records are not exposed
+    by the current record definitions and deployment dependency for account APIs.
+
+Receptionist:
+  Screens: all files under lib/receptionist, including receptionist_hub.dart,
+    register_patient_view.dart, cnic_lookup_view.dart, token_queue_view.dart,
+    live_records_view.dart, bed_allocation_view.dart, billing_view.dart,
+    discharge_billing_view.dart, insurance_claim_view.dart, verification_view.dart,
+    print_slip_view.dart and reprint_center_view.dart.
+  Controller: no separate controller; receptionist_hub and views hold state.
+  Repository: core/repositories/receptionist_repository.dart.
+  Tables: patients, encounters, doctors, triage_vitals, beds, admissions,
+    invoices, payments, insurance_claims, claim_documents, generated_documents
+    and print_logs, depending on the view.
+  Realtime: token queue watches encounters; bed allocation watches beds.
+  Status: partly; repository is live but many screen paths remain sample/preview.
+
+Consultant:
+  Screens are pages in consultant/consultant_module.dart: My Queue, Consultation,
+    Patient History, Prescription, Lab Orders, Lab Results, Fee & Room,
+    Referral Letter and Discharge Summary.
+  Controller: ConsultantShell state in consultant_module.dart.
+  Repository: core/repositories/consultant_repository.dart.
+  Tables/RPCs: staff_profiles, doctors, encounters, patients, triage_vitals,
+    consultation_notes, prescriptions/items, lab_tests/orders/results,
+    fee_schedules, rooms, consultant decisions/documents, save_consultation and
+    save_consultant_prescription.
+  Realtime: assigned encounter queue watches encounters for the current doctor.
+  Status: partly to live; clinical save and RLS are live, UI completeness is
+    not independently verified.
+
+Laboratory:
+  Screens: laboratory/screens/test_queue_screen.dart, enter_result_screen.dart,
+    report_screen.dart; shell is laboratory/app_shell.dart.
+  Controller: StatefulWidget screen state; repository is LaboratoryRepository.
+  Tables/RPCs: lab_orders and joined lab_tests, parameters, encounters, patients,
+    doctors, lab_results; critical_alerts; save_lab_order_results RPC.
+  Realtime: test queue watches lab_orders, then reloads the queue.
+  Status: live queue/result integration; reference ranges require clinical data.
+
+Cross-module links:
+  Admin doctor registration appears in Receptionist doctor selection.
+  Consultant lab orders enter the shared Lab queue. Lab results return through
+  lab_results and are read by the ordering consultant.
+  Reception-created encounters provide the consultant queue and patient history.
+
+9. QUERY REFERENCE
+===================
+RepositoryBase, core/repositories/repository_base.dart:
+  selectRows(table, orderBy, ascending): SELECT all columns from table, optionally
+    ORDER BY the supplied column. Generic helper used by subclasses.
+  insertRow(table, values): INSERT values and SELECT the resulting single row.
+  updateRow(table,id,values): UPDATE WHERE id=id and SELECT the single row.
+  deleteRow(table,id): DELETE WHERE id=id.
+
+AuthRepository, core/auth/auth_repository.dart:
+  restoreSession: read Auth currentUser; SELECT staff_profiles columns
+    id,username,full_name,role,status,must_change_password WHERE id=user id.
+  signIn: Auth signInWithPassword(email=username@hms.local,password).
+  changeOwnPassword: invoke change-own-password with password.
+
+AdminRepository, core/repositories/admin_repository.dart:
+  listAdminRecords: SELECT configured columns from the requested table/view; optional
+    ilike per search column and client-side merge/sort; optional ORDER BY.
+  listDoctors: SELECT doctors with nested staff_profiles, ORDER BY full_name.
+  listAvailableConsultants: SELECT active consultant staff_profiles and linked
+    doctors, then exclude linked ids.
+  listConsultantAccounts: SELECT consultant staff_profiles ORDER BY full_name.
+  listDoctorColumns: RPC admin_doctor_columns().
+  saveDoctor: invoke create-staff when needed; INSERT or UPDATE doctors and SELECT.
+    On failure, invokes delete-staff for a newly created account.
+  create/update/deleteAdminRecord: INSERT/UPDATE/DELETE configured Admin table.
+  listStaff: SELECT doctor staff_profile_id, then staff_profiles ordered full_name.
+  createStaff: invoke create-staff. resetStaffPassword invokes reset-password.
+  setStaffStatus invokes set-staff-status. deleteStaff invokes delete-staff.
+
+ConsultantRepository, core/repositories/consultant_repository.dart:
+  resolveDoctor: SELECT current staff_profiles role/status, then doctors by
+    staff_profile_id.
+  watchQueue/loadQueue: stream or SELECT encounters WHERE doctor_id, joined patients,
+    ORDER BY started_at ascending.
+  loadHistory: SELECT assigned encounters and nested consultation_notes/triage_vitals
+    WHERE doctor_id and patient_id, newest first.
+  loadConsultation: SELECT encounter, patient, vitals and notes WHERE encounter id.
+  loadLabTests: SELECT active lab_tests id,name,specimen ORDER BY name.
+  loadPrescriptions: SELECT prescriptions and items WHERE encounter_id, newest first.
+  loadLabResults: SELECT lab_orders and nested tests/results WHERE encounter_id.
+  loadFeeAndRooms: SELECT active fee_schedules and available rooms, ordered names.
+  loadDecision/loadDocument: SELECT by encounter and document type, maybe one row.
+  saveConsultation: RPC save_consultation(target_encounter,vitals_data,note_data).
+  savePrescription: RPC save_consultant_prescription(target_encounter,items_data).
+  saveLabOrders: UPSERT lab_orders with encounter_id, lab_test_id, ordered_by;
+    conflict key encounter_id,lab_test_id.
+  saveDecision/saveDocument: UPSERT respective table by encounter conflict key.
+
+ReceptionistRepository, core/repositories/receptionist_repository.dart:
+  listRows: SELECT requested columns from a table, ORDER BY created_at by default.
+  lookupPatient: SELECT patient identity columns WHERE national_id, LIMIT 1.
+  listVisits: SELECT encounter id/token/type/status/started_at WHERE patient_id,
+    newest started_at first.
+  createEncounter: INSERT encounter with patient, receptionist, doctor, type,
+    complaint.
+  listDoctors: SELECT active doctor id/name/category/specialization/status,
+    ORDER BY full_name.
+  registerPatient: INSERT patient with created_by, then INSERT encounter.
+  createRecord/updateRecord/deleteRecord: generic mutation with role attribution;
+    update/delete use id and return selected id.
+  watchTokenQueue: realtime stream encounters ORDER BY started_at.
+  watchBedAvailability: realtime stream beds ORDER BY bed_number.
+  loadEncounterPatient: SELECT encounter and nested patients by encounter id.
+
+LaboratoryRepository, core/repositories/laboratory_repository.dart:
+  watchQueue: realtime lab_orders stream ORDER BY ordered_at, then SELECT joined
+    order projection including test parameters, encounter patient/doctor and results.
+  loadOrder: same projection WHERE order id.
+  loadCriticalAlerts: SELECT alerts with nested order/test/patient, newest first.
+  saveResults: RPC save_lab_order_results(target_order,result_data).
+
+Equivalent SQL examples:
+  SELECT * FROM public.<table> ORDER BY <column>;
+  SELECT <columns> FROM public.<table> WHERE id = '<uuid>';
+  SELECT <columns> FROM public.<table> WHERE national_id = '<id>' LIMIT 1;
+  INSERT INTO public.<table>(<columns>) VALUES (<values>) RETURNING *;
+  UPDATE public.<table> SET <column>=<value> WHERE id='<uuid>' RETURNING *;
+  DELETE FROM public.<table> WHERE id='<uuid>';
+  SELECT public.admin_doctor_columns();
+  SELECT public.save_consultation('<encounter>', '<vitals-json>'::jsonb,
+    '<note-json>'::jsonb);
+  SELECT public.save_consultant_prescription('<encounter>', '<items-json>'::jsonb);
+  SELECT public.save_lab_order_results('<order>', '<results-json>'::jsonb);
+  Exact values and UUIDs must be supplied by a student in SQL Editor.
+
+Dashboard/report view SQL:
+  admin_dashboard_summary counts today's patients, calculates occupied divided by
+  available-plus-occupied beds, sums today's completed payments, and counts
+  in-progress procedure cases. It is admin-only and security-invoker.
+  admin_doctor_load left joins active doctors to encounters and counts today's
+  encounters grouped by doctor. It is admin-only and security-invoker.
+  admin_operational_report_summary groups encounters by start date, sums completed
+  invoice payments and counts lab orders through encounter-level subqueries. It is
+  admin-only and security-invoker.
+
+10. EDGE FUNCTIONS AND SCRIPTS
+==============================
+Shared admin_auth.ts:
+  CORS allows the Supabase client headers and POST/OPTIONS. OPTIONS returns 200;
+  non-POST returns 405. A Bearer token is required. The function reads
+  SUPABASE_URL and HMS_SUPABASE_SECRET_KEY, calls Auth getUser, then selects the
+  caller staff_profiles id,role,status. Caller must be active admin or receives
+  403. Invalid JSON is 400; missing/invalid fields are 400; unexpected failure
+  is 500. It creates a server Supabase client with the owner-only key.
+
+create-staff:
+  Caller: active administrator. Request: username, full_name, password, role,
+  status. Validates username 3-40 lowercase allowed characters, password at least
+  6, supported role/status. Auth admin createUser with hidden email and confirmed
+  email; INSERT staff_profiles with must_change_password=true; disabled accounts
+  receive a long Auth ban. Response 201 with staff profile; failures 400.
+
+reset-password:
+  Caller: active administrator. Request staff_id and password, minimum 8 chars.
+  Auth admin updateUserById password; UPDATE profile must_change_password=true.
+  Response 200 success; validation or service failures 400.
+
+set-staff-status:
+  Caller: active administrator. Request staff_id and status active/disabled.
+  Cannot disable caller; SELECT target, UPDATE profile, update Auth ban_duration.
+  Response 200 success; invalid input 400, missing staff 404, service failures 400.
+
+delete-staff:
+  Caller: active administrator. Request staff_id; cannot delete caller.
+  SELECT linked doctors, unlink and mark inactive, Auth admin deleteUser. Restores
+  links if Auth deletion fails. Response 200 success; failures 400 or 500.
+
+change-own-password:
+  Caller: authenticated active staff member. Request password, 8-128 chars.
+  Auth getUser, SELECT own profile, Auth admin updateUserById, then UPDATE profile
+  must_change_password=false. Response 200 success; 401 authentication, 403 inactive,
+  400 validation/password, 500 configuration or profile-completion errors.
+
+scripts/bootstrap_admin.mjs:
+  Caller: project owner once, with process environment variables. Creates confirmed
+  Auth admin identity and inserts admin staff profile with forced change flag.
+  If profile insert fails it deletes the newly created Auth user. It calls Auth
+  admin users, REST staff_profiles, and Auth admin delete on cleanup. Exact response
+  is console success or a thrown error; no secret values are logged.
+
+config.toml:
+  change-own-password, create-staff, reset-password, delete-staff and
+  set-staff-status all have verify_jwt=false. Functions perform their own token
+  verification in code.
+
+11. MIGRATIONS AND DEPLOYMENT
+================================
+Migration order:
+  001_core_identity.sql                 Identity, roles, departments, doctors.
+  002_patients_and_encounters.sql       Patients, encounters and clinical basics.
+  003_laboratory.sql                    Tests, orders, results and alerts.
+  004_rooms_and_admissions.sql          Wards, rooms, beds and admissions.
+  005_billing_and_insurance.sql         Billing, payments and insurance.
+  006_operations_audit_and_views.sql    Procedures, documents, audit and views.
+  007_consultant_encounter_isolation.sql Consultant ownership and clinical RPCs.
+  008_laboratory_queue_results.sql      Lab RLS and validated result RPC.
+  009_doctor_account_linking.sql        Doctor account link enforcement.
+
+Apply to a fresh project:
+  1. Create a disposable Supabase project and open SQL Editor.
+  2. Run all_migrations.sql once; it contains the base 001-006 sections.
+  3. Run migrations 007, 008 and 009 once, in order.
+  4. Review SQL errors and verify RLS with an authenticated test client, not SQL
+     Editor, because SQL Editor runs with owner privileges.
+  5. Deploy all five Edge Functions and set the server secret environment.
+  6. Run bootstrap_admin.mjs with secure process environment variables.
+  7. Start Flutter with public URL and publishable key dart-defines.
+  8. Sign in as admin, change the temporary password, then create staff.
+
+Deployment commands:
+  The repository documents deployment but does not include a deployment script.
+  Exact Supabase CLI command/version is UNKNOWN. Use the Supabase CLI deploy
+  command for each function after linking the intended project.
+
+Applied status:
+  README_SQL_EDITOR.md states the project has not been configured or migrated by
+  this repository. No migration is verified as applied to the test project.
+  All migrations are written in this checkout; application status is UNKNOWN
+  unless checked directly in the target Supabase project.
+
+12. TESTING
+============
+Existing test:
+  test/widget_test.dart verifies an authenticated first-login account is gated
+  behind the password-change screen using a fake AuthGateway.
+
+Commands:
+  flutter pub get
+  flutter analyze lib test
+  flutter test
+  Supply the same public dart-defines when tests need Supabase initialization.
+
+Manual checklist:
+  Login as each role and verify role-specific routing.
+  Complete forced password change and verify workspace opens afterward.
+  Create, reset, disable, re-enable and delete staff as administrator.
+  Create/edit/delete Admin records and confirm persistence after restart.
+  Register a patient, create an encounter and verify receptionist shared access.
+  Verify two receptionists can see shared operational records.
+  Link a doctor account and verify consultant resolution.
+  Verify a doctor sees only own patients and encounters.
+  Create a consultant lab order, process it in Lab, and read the result as doctor.
+  Verify disabled Auth/profile users cannot sign in.
+  Verify critical alerts and laboratory result validation.
+
+13. TEAM AND GIT WORKFLOW
+==========================
+Branch plan:
+  Feature branches should target the shared integration branch; release/main
+  should contain reviewed, tested migrations and code. Exact branch names are
+  UNKNOWN and are placeholders for the student team to decide.
+
+Ownership placeholders:
+  Admin:        ____________________
+  Receptionist: ____________________
+  Consultant:   ____________________
+  Laboratory:   ____________________
+  Database/Auth: ____________________
+
+Rules:
+  Do not edit another module's shared repository without coordination.
+  Shared helpers belong in lib/core. Migration files are append-only and receive
+  the next numeric prefix; never reuse a migration number.
+  Review RLS and rollback impact before merging schema changes.
+
+Run:
+  ./run_web.ps1 is referenced by the requested workflow but is absent here.
+  Documented direct command:
+    flutter run --dart-define=SUPABASE_URL=<public-url>
+      --dart-define=SUPABASE_KEY=<publishable-key>
+
+14. KNOWN ISSUES AND TODO
+=========================
+  Remaining sample/preview data: most Receptionist views and parts of Consultant
+  UI are not proven complete database CRUD.
+  Deprecation warnings: exact current analyzer warnings are UNKNOWN; run analyze.
+  Offline handling: missing; connection failures show errors but no offline queue.
+  Clinical verification: lab parameter reference and critical ranges are unseeded
+  and must be verified by qualified clinical staff.
+  Doctor/staff linking: migration and UI support exist, but deployment/project
+  data status is UNKNOWN.
+  Admin next: deploy functions, verify RLS, finish uncovered registries/reports.
+  Receptionist next: replace preview paths with repository-backed CRUD and tests.
+  Consultant next: complete clinical UI validation and linked-doctor test cases.
+  Laboratory next: configure clinically approved ranges and verify result flags.
+  Operations next: add integration tests for disabled users and role isolation.
+
+15. GLOSSARY
+============
+RLS:
+  Row Level Security; PostgreSQL policies decide which authenticated rows/actions
+  a role may use.
+Migration:
+  Ordered SQL change that creates or changes database objects once.
+Edge Function:
+  Server-side TypeScript/Deno endpoint hosted by Supabase.
+Repository:
+  Application data-access boundary that contains queries and maps errors/results.
+Encounter:
+  A patient visit or clinical episode, linked to patient, doctor and receptionist.
+MR number:
+  Medical record number generated for a patient, normally beginning with MR-.
+Token:
+  Queue number assigned to an encounter by the database trigger.
+Publishable key:
+  Public client key used by Flutter; safe only with correct RLS.
+Secret key:
+  Owner/service credential used only by bootstrap and Edge Functions; never put
+  it in Flutter, source control, logs or this reference.
+
+APPENDED REQUIREMENTS: NURSING MODULES
+======================================
+Source:
+  These requirements were supplied after the original reference was generated.
+  They are appended without changing the preceding reference text.
+
+Objective:
+  Add two separate workspaces to the existing HMS:
+    Ordinary Nurse: daily nursing operations for assigned patients.
+    Head Nurse: supervision of assigned nurses, ward and designated scope.
+  Continue using Flutter/Dart, Supabase Auth, PostgreSQL, RLS, Edge Functions,
+  StatefulWidget, ChangeNotifier, AppResult<T>, and the existing shared client.
+
+New staff roles:
+  nurse:
+    Ordinary nurse responsible for daily care and assigned beds.
+  head_nurse:
+    Supervisory nurse responsible for ordinary nurses in an assigned ward and
+    designated wing, rooms or beds.
+  Both roles need Auth accounts, staff_profiles rows, forced password change,
+  active/disabled status, Admin staff management and role-based routing.
+  They must not use a separate authentication system.
+
+Nurse permissions:
+  Ordinary nurses may read their assigned patients, create nursing records,
+  record medication administration, read medication orders, and read lab
+  orders/results. They may create nursing notes and record visits, vitals,
+  fluid intake/output, given/refused/held medication administrations and reasons.
+  Medication orders are read-only to ordinary nurses. They cannot add, delete or
+  edit medicine names, strength, dose, frequency, route, duration or schedules.
+  They cannot create, edit or cancel laboratory orders.
+  Their dashboard includes assigned ward, rooms/beds, patients, shift, pending
+  visits, due medicines, pending vitals and pending nursing tasks.
+
+Head Nurse workspace:
+  Dashboard must use real Supabase data for identity, ward/scope, assigned
+  nurses, rooms/beds, admitted patients, nurses on duty, pending tasks,
+  attention items, medication tasks and laboratory tasks.
+  My Nurses shows name, username/identifier, shift, rooms/beds, ward, duty
+  status and account status. It can review assigned patients, visits, nursing
+  notes, medication administration, vitals, fluid records and pending tasks.
+  Patient and bed supervision shows patient name, MR number, ward, room, bed,
+  admission date, assigned nurse, condition, latest vitals, nursing notes,
+  medication orders, laboratory orders and results.
+  Reports include nurse activity, patient care, medication administration,
+  missed/delayed medication, vitals, fluid balance and laboratory orders.
+  All Head Nurse results and reports must be limited to the authorized scope.
+
+Head Nurse medication management:
+  Head Nurses may view and clinically authorize additions or edits to medication
+  orders for patients within their assigned ward/room/bed scope. Editable values
+  include medicine, strength/dose, frequency, route, duration and instructions.
+  Every change needs a reason and a history record with patient, encounter,
+  medication order, previous values, new values, modifying staff, Head Nurse
+  identity and timestamp.
+  Preserve prescriptions.doctor_id as the original prescribing doctor.
+  Do not replace the original doctor when a Head Nurse edits an order.
+  Ordinary nurses may only create administration records against existing orders.
+
+Head Nurse laboratory ordering:
+  Head Nurses may search active lab_tests, select one or more tests, choose
+  routine or STAT, submit orders, view status/time/order identity, track sample
+  collection and view results. Use the existing lab_tests and lab_orders flow so
+  orders reach the existing Laboratory queue and results return to authorized
+  clinical staff. Avoid duplicate billing. Ordinary nurses have no order action
+  and no API permission that can create lab_orders.
+
+Nursing assignment model:
+  Admin must be able to select a ward, wing or room group, one Head Nurse,
+  ordinary nurses under that Head Nurse, rooms/beds and shifts. Assignments may
+  be ward-level, wing-level, room-level or bed-level. Active supervisory scopes
+  must not conflict with the one-Head-Nurse-per-scope rule.
+  A nurse must not receive all ward patients merely from having a ward assignment.
+  Admin must be able to update, remove and replace assignments and review each
+  Head Nurse's ward, rooms, nurses, shifts and status.
+
+Required new database concepts:
+  Head Nurse ward/wing/room assignments.
+  Nurse-to-Head-Nurse assignments.
+  Nurse room/bed assignments.
+  Nursing duty rosters and shifts.
+  Patient visits and nursing notes.
+  Nursing vital signs, fluid intake and fluid output.
+  Medication administration records.
+  Medication modification history and supervisory audit records.
+  Reuse patients, encounters, prescriptions, prescription_items, lab_tests,
+  lab_orders, lab_results, wards, rooms, beds, admissions and audit_logs.
+  Add a new migration after 009 only after checking the actual applied schema.
+  Do not edit old migrations that may already be applied.
+
+Database compatibility requirements:
+  prescriptions.doctor_id must continue to identify the original doctor.
+  lab_orders.ordered_by currently references doctors. Head Nurse laboratory
+  ordering needs a backward-compatible design that preserves existing Consultant
+  and Laboratory workflows; exact implementation is not yet present.
+  New RPCs may be used for complex authorization, with tightly controlled
+  grants and validation.
+
+RLS requirements:
+  RLS must enforce nursing permissions, not only hide Flutter buttons.
+  Ordinary nurse: assigned patients and permitted nursing records; read-only
+  medication orders; read-only lab orders/results; no medication order update
+  and no laboratory order insert.
+  Head Nurse: patients, supervised nurses and nursing activity within assigned
+  scope; authorized medication updates; laboratory order creation; reports.
+  Admin: staff and assignment management.
+  Consultant and Medical Officer: preserve existing clinical ownership.
+  Direct PostgREST requests must be blocked outside the same scope.
+  Never expose a Supabase service-role or secret key in Flutter.
+
+Suggested Flutter structure:
+  lib/nurse/nurse_module.dart
+  lib/nurse/pages/
+  lib/nurse/widgets/
+  lib/nurse/models/
+  lib/nurse/controllers/
+  lib/nurse/repositories/
+  lib/head_nurse/head_nurse_module.dart
+  lib/head_nurse/pages/
+  lib/head_nurse/widgets/
+  lib/head_nurse/models/
+  lib/head_nurse/controllers/
+  lib/head_nurse/repositories/
+  Use the existing core repositories, AppResult, theme and authentication
+  patterns. Do not duplicate existing patient, lab or authentication services.
+  New screens need loading, empty, retry, validation and confirmation states.
+
+Implementation status of this addendum:
+  The supplied nursing roles, nursing tables, nursing RLS, Edge Functions,
+  repositories, screens and role routing are not present in the inspected
+  repository as of this generation. They remain TODO requirements, not claims
+  of completed functionality. The existing database has no verified nursing
+  assignment or nursing-record migration.
+
+PHONE COMPATIBILITY ADDENDUM
+============================
+Changes made after the original reference:
+  AdminShell now switches to a Drawer and mobile AppBar below 800 logical pixels.
+  The desktop Admin sidebar remains available on wider layouts.
+  Admin page header actions stack vertically on narrow widths.
+  Admin record tables can scroll horizontally instead of overflowing the phone.
+  Dashboard charts stack vertically below 700 logical pixels.
+  These changes use the existing Flutter widgets and do not change database,
+  authentication, migrations or secret handling.
+
+Phone follow-up still needed:
+  Review every new Nurse and Head Nurse screen on narrow widths when implemented.
+  Keep forms single-column on phones, use scrolling for dense records, and avoid
+  fixed-width controls. Add widget tests for mobile navigation and overflow.
+
+CLINICAL STAFF IMPLEMENTATION UPDATE
+====================================
+Updated: 2026-12-01
+  This update is appended after the original reference content.
+  Existing reference text above was not rewritten.
+
+New migration:
+  supabase/migrations/010_clinical_staff_accounts.sql
+  Adds nurse, head_nurse and medical_officer role names; staff_profiles contact
+  phone; clinical_staff_assignments for ward, wing, room, bed, Head Nurse,
+  department, doctor-profile and shift links; validation triggers; administrator
+  assignment/profile RLS; supervised-nurse reads; and the
+  save_clinical_staff_assignments RPC.
+
+Admin interface:
+  /admin/clinical-staff is Clinical Staff Management.
+  It creates the three role types using create-staff, lists/filter profiles by
+  role, ward, wing, department and account status, shows assignments, edits
+  profile details/assignments, changes account status and resets passwords.
+  Medical Officer doctor selection links an existing doctor id; it does not
+  create a new doctors row.
+
+Authentication:
+  UserRole now recognizes nurse, head_nurse and medical_officer. main.dart sends
+  these profiles to the clinical assignment workspace after forced password
+  change handling.
+
+Current scope limitation:
+  Nurse, Head Nurse and Medical Officer workspaces currently show the signed-in
+  profile, active assignments and supervised nurses. Patient visits, nursing
+  records, medication workflows, lab ordering and clinical patient workflows
+  have not been implemented. These accounts must not be used for clinical care.
+
+Deployment requirement:
+  Migration 010 and the updated create-staff Edge Function must be deployed to
+  the target Supabase project before account creation. The migration is written
+  only in this repository; application to the target project is UNKNOWN.
+  Account creation and login against a live Supabase project were not verified.

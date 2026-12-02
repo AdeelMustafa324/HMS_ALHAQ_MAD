@@ -86,25 +86,41 @@ class PageHeaderCard extends StatelessWidget {
     this.onAction,
   });
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: AppTextStyles.title),
-                const SizedBox(height: AppSpacing.sm),
-                Text(description, style: AppTextStyles.muted),
-              ],
-            ),
-          ),
-          PrimaryButton(label: actionLabel, onPressed: onAction),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact = constraints.maxWidth < 520;
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: compact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(title, style: AppTextStyles.title),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(description, style: AppTextStyles.muted),
+                    const SizedBox(height: AppSpacing.md),
+                    PrimaryButton(label: actionLabel, onPressed: onAction),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: AppTextStyles.title),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(description, style: AppTextStyles.muted),
+                        ],
+                      ),
+                    ),
+                    PrimaryButton(label: actionLabel, onPressed: onAction),
+                  ],
+                ),
+        ),
+      );
+    },
   );
 }
 
@@ -248,6 +264,8 @@ class AppDataTable extends StatelessWidget {
       : SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: DataTable(
+            dataRowMinHeight: 52,
+            dataRowMaxHeight: 104,
             columns: columns
                 .map((column) => DataColumn(label: Text(column)))
                 .toList(),

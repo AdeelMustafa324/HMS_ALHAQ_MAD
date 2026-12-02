@@ -231,7 +231,9 @@ class _ReceptionistLiveRecordsViewState
               child: ListTile(
                 leading: const Icon(Icons.bed),
                 title: Text('Bed ${bed['bed_number'] ?? ''}'),
-                subtitle: Text('Room ${bed['room_id'] ?? ''}'),
+                subtitle: Text(
+                  'Rs. ${bed['daily_rate'] ?? 0} / day',
+                ),
                 trailing: Wrap(
                   spacing: 4,
                   children: [
@@ -255,8 +257,21 @@ class _ReceptionistLiveRecordsViewState
     },
   );
 
-  String _format(Object? value) =>
-      value == null ? '—' : value.toString().replaceAll('_', ' ');
+  String _format(Object? value) {
+    if (value == null) return '—';
+    if (value is List) {
+      final items = value.whereType<Map>().toList();
+      if (items.isEmpty) return '—';
+      return items
+          .map(
+            (item) =>
+                '${item['description'] ?? 'Charge'} · '
+                'Rs. ${item['line_total'] ?? 0}',
+          )
+          .join('\n');
+    }
+    return value.toString().replaceAll('_', ' ');
+  }
 
   Future<void> _editRecord({Map<String, dynamic>? record}) async {
     final result = await showDialog<Map<String, dynamic>>(
@@ -372,7 +387,8 @@ class _ReceptionRecordFormState extends State<_ReceptionRecordForm> {
     ),
     'bed_id' => (
       table: 'beds',
-      columns: 'bed_number, room_id, status',
+      columns:
+          'bed_number, daily_rate, room_id, status, rooms(room_number, wards(name))',
       orderBy: 'bed_number',
     ),
     'plan_id' => (
@@ -423,7 +439,11 @@ class _ReceptionRecordFormState extends State<_ReceptionRecordForm> {
     'doctor_id' =>
       '${row['full_name']}${row['specialization'] == null ? '' : ' · ${row['specialization']}'}',
     'room_id' => '${row['room_number']} · ${row['room_type']}',
-    'bed_id' => 'Bed ${row['bed_number']} · ${row['status']}',
+    'bed_id' =>
+      'Bed ${row['bed_number']} · '
+      '${(row['rooms'] as Map?)?['room_number'] ?? 'Ward bed'} · '
+      '${((row['rooms'] as Map?)?['wards'] as Map?)?['name'] ?? 'Ward'} · '
+      'Rs. ${row['daily_rate'] ?? 0}/day · ${row['status']}',
     'plan_id' => '${row['name']} · ${row['plan_type']}',
     'claim_id' => '${row['claim_number']} · ${row['status']}',
     _ => row['id'].toString(),

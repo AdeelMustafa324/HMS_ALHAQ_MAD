@@ -17,10 +17,20 @@ final class ReceptionistRepository extends RepositoryBase {
     bool ascending = false,
   }) async {
     try {
-      final selectedColumns = columns.split(',').map((field) => field.trim());
+      final selectedColumns = columns
+          .split(',')
+          .map((field) => field.trim())
+          .toList();
+      final projectionColumns = selectedColumns
+          .map(
+            (field) => table == 'invoices' && field == 'invoice_items'
+                ? 'invoice_items(description, quantity, unit_amount, line_total)'
+                : field,
+          )
+          .toList();
       final projection = selectedColumns.contains('id')
-          ? columns
-          : 'id, $columns';
+          ? projectionColumns.join(', ')
+          : 'id, ${projectionColumns.join(', ')}';
       final rows = await supabaseClient
           .from(table)
           .select(projection)

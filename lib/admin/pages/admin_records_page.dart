@@ -8,12 +8,10 @@ import '../core/constants/app_spacing.dart';
 import '../core/widgets/admin_widgets.dart';
 import '../controllers/admin_records_controller.dart';
 import '../models/admin_record_definition.dart';
+import 'ward_setup_form.dart';
 
 class AdminRecordsPage extends StatefulWidget {
-  const AdminRecordsPage({
-    super.key,
-    required this.controller,
-  });
+  const AdminRecordsPage({super.key, required this.controller});
 
   final AdminRecordsController controller;
 
@@ -97,42 +95,45 @@ class _AdminRecordsPageState extends State<AdminRecordsPage> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
-              child: AppDataTable(
-                columns: [
-                  ...definition.columns.values,
-                  if (definition.writable) 'Actions',
-                ],
-                rows: visibleRecords
-                    .map(
-                      (record) => DataRow(
-                        cells: [
-                          ...definition.columns.keys.map(
-                            (key) => DataCell(Text(_display(record[key]))),
-                          ),
-                          if (definition.writable)
-                            DataCell(
-                              Row(
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Edit record',
-                                    onPressed: () =>
-                                        _editRecord(context, record: record),
-                                    icon: const Icon(Icons.edit_outlined),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Delete record',
-                                    onPressed: () =>
-                                        _confirmDelete(context, record),
-                                    icon: const Icon(Icons.delete_outline),
-                                  ),
-                                ],
-                              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: AppDataTable(
+                  columns: [
+                    ...definition.columns.values,
+                    if (definition.writable) 'Actions',
+                  ],
+                  rows: visibleRecords
+                      .map(
+                        (record) => DataRow(
+                          cells: [
+                            ...definition.columns.keys.map(
+                              (key) => DataCell(Text(_display(record[key]))),
                             ),
-                        ],
-                      ),
-                    )
-                    .toList(),
-                emptyMessage: 'No records yet',
+                            if (definition.writable)
+                              DataCell(
+                                Row(
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Edit record',
+                                      onPressed: () =>
+                                          _editRecord(context, record: record),
+                                      icon: const Icon(Icons.edit_outlined),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Delete record',
+                                      onPressed: () =>
+                                          _confirmDelete(context, record),
+                                      icon: const Icon(Icons.delete_outline),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      )
+                      .toList(),
+                  emptyMessage: 'No records yet',
+                ),
               ),
             ),
           ),
@@ -149,6 +150,7 @@ class _AdminRecordsPageState extends State<AdminRecordsPage> {
 
   String _display(Object? value) {
     if (value == null || value.toString().isEmpty) return '—';
+    if (value is Map) return value['name']?.toString() ?? '—';
     if (value is List) return value.map(_display).join(', ');
     return value.toString().replaceAll('_', ' ');
   }
@@ -157,10 +159,40 @@ class _AdminRecordsPageState extends State<AdminRecordsPage> {
     BuildContext context, {
     Map<String, dynamic>? record,
   }) async {
+    final isWardSetup = record == null &&
+        widget.controller.definition.table == 'wards';
+    if (isWardSetup) {
+      final values = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (context) => const WardSetupForm(),
+      );
+      if (values == null || !mounted) return;
+      _showResult(await widget.controller.createWardWithCapacity(values));
+      return;
+    }
+
+    final referenceOptions = <String, List<Map<String, dynamic>>>{};
+    for (final field in widget.controller.definition.fields) {
+      final source = field.referenceTable;
+      if (source == null) continue;
+      final result = await widget.controller.loadReferenceOptions(
+        source,
+        selectedId: record?[field.name] as String?,
+      );
+      if (!context.mounted) return;
+      switch (result) {
+        case AppSuccess<List<Map<String, dynamic>>>(:final data):
+          referenceOptions[source] = data;
+        case AppFailure<List<Map<String, dynamic>>>(:final message):
+          _showResult(AppFailure<void>(message));
+          return;
+      }
+    }
     final values = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => _AdminRecordForm(
         definition: widget.controller.definition,
+        referenceOptions: referenceOptions,
         initialRecord: record,
       ),
     );
@@ -204,19 +236,20 @@ class _AdminRecordsPageState extends State<AdminRecordsPage> {
       AppSuccess<void>() => 'Record saved.',
       AppFailure<void>(:final message) => message,
     };
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
 class _AdminRecordForm extends StatefulWidget {
   const _AdminRecordForm({
     required this.definition,
+    required this.referenceOptions,
     this.initialRecord,
   });
 
   final AdminRecordDefinition definition;
+  final Map<String, List<Map<String, dynamic>>> referenceOptions;
   final Map<String, dynamic>? initialRecord;
 
   @override
@@ -232,7 +265,8 @@ class _AdminRecordFormState extends State<_AdminRecordForm> {
   void initState() {
     super.initState();
     for (final field in widget.definition.fields) {
-      final initial = widget.initialRecord?[field.name]?.toString() ??
+      final initial =
+          widget.initialRecord?[field.name]?.toString() ??
           field.initialValue ??
           '';
       _controllers[field.name] = TextEditingController(text: initial);
@@ -286,6 +320,36 @@ class _AdminRecordFormState extends State<_AdminRecordForm> {
 
   Widget _buildField(AdminRecordField field) {
     final controller = _controllers[field.name]!;
+    if (field.referenceTable case final source?) {
+      final options = widget.referenceOptions[source] ?? const [];
+      final current = options.any((row) => row['id'] == controller.text)
+          ? controller.text
+          : null;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: DropdownButtonFormField<String>(
+          initialValue: current,
+          decoration: InputDecoration(labelText: field.label),
+          items: options
+              .map(
+                (row) => DropdownMenuItem(
+                  value: row['id'] as String,
+                  child: Text(
+                    row[field.referenceLabelColumn]?.toString() ?? '',
+                  ),
+                ),
+              )
+              .toList(),
+          onChanged: (value) {
+            if (value != null) controller.text = value;
+          },
+          validator: (value) =>
+              field.required && (value == null || value.isEmpty)
+              ? 'Required'
+              : null,
+        ),
+      );
+    }
     if (field.options.isNotEmpty) {
       final current = field.options.contains(controller.text)
           ? controller.text
@@ -296,7 +360,10 @@ class _AdminRecordFormState extends State<_AdminRecordForm> {
           initialValue: current,
           decoration: InputDecoration(labelText: field.label),
           items: field.options
-              .map((option) => DropdownMenuItem(value: option, child: Text(option)))
+              .map(
+                (option) =>
+                    DropdownMenuItem(value: option, child: Text(option)),
+              )
               .toList(),
           onChanged: (value) {
             if (value != null) controller.text = value;

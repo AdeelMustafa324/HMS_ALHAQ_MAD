@@ -41,13 +41,20 @@ class AdminRecordsController extends ChangeNotifier {
   Future<AppResult<void>> create(Map<String, dynamic> values) =>
       _perform(() => _repository.saveRecord(definition, values));
 
-  Future<AppResult<void>> update(
-    String id,
+  Future<AppResult<void>> createWardWithCapacity(
     Map<String, dynamic> values,
-  ) => _perform(() => _repository.saveRecord(definition, values, id: id));
+  ) => _perform(() => _repository.createWardWithCapacity(values));
+
+  Future<AppResult<void>> update(String id, Map<String, dynamic> values) =>
+      _perform(() => _repository.saveRecord(definition, values, id: id));
 
   Future<AppResult<void>> delete(String id) =>
       _perform(() => _repository.deleteAdminRecord(definition.table, id));
+
+  Future<AppResult<List<Map<String, dynamic>>>> loadReferenceOptions(
+    String table, {
+    String? selectedId,
+  }) => _repository.listReferenceOptions(table, selectedId: selectedId);
 
   Future<AppResult<void>> _perform(
     Future<AppResult<void>> Function() operation,

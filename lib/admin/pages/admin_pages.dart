@@ -93,23 +93,36 @@ class DashboardPage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: AppBarChart(
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 700;
+            final charts = [
+              AppBarChart(
                 title: 'Consultant-wise Checkup Load',
                 values: consultantLoad,
               ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: AppBarChart(
+              AppBarChart(
                 title: 'Medical-Officer-wise Checkup Load',
                 values: officerLoad,
               ),
-            ),
-          ],
+            ];
+            return compact
+                ? Column(
+                    children: [
+                      charts[0],
+                      const SizedBox(height: AppSpacing.md),
+                      charts[1],
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: charts[0]),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(child: charts[1]),
+                    ],
+                  );
+          },
         ),
         const SizedBox(height: AppSpacing.lg),
         Card(
@@ -146,6 +159,7 @@ class DashboardPage extends StatelessWidget {
       ],
     );
   }
+
 }
 
 /// Staff accounts page with search and account actions.
@@ -180,6 +194,9 @@ class StaffPage extends StatelessWidget {
   /// Opens Doctors Registry with this account selected for linking.
   final ValueChanged<StaffMember> onOpenDoctorRegistry;
 
+  /// Opens assignment-aware clinical account creation.
+  final ValueChanged<String> onOpenClinicalStaff;
+
   /// Roles supplied by the host.
   final List<String> roleOptions;
 
@@ -193,6 +210,7 @@ class StaffPage extends StatelessWidget {
     required this.onSetStaffStatus,
     required this.onDeleteStaff,
     required this.onOpenDoctorRegistry,
+    required this.onOpenClinicalStaff,
     required this.roleOptions,
     this.isLoading = false,
     this.errorMessage,
@@ -224,6 +242,7 @@ class StaffPage extends StatelessWidget {
                   roleOptions: roleOptions,
                   onSave: onAddStaff,
                   onLinkDoctor: onOpenDoctorRegistry,
+                  onOpenClinicalStaff: onOpenClinicalStaff,
                 ),
               ),
             ),
@@ -246,17 +265,14 @@ class StaffPage extends StatelessWidget {
                     DataCell(Text('${member.fullName} (${member.id})')),
                     DataCell(Text(member.username)),
                     DataCell(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
                         children: [
                           StatusChip(label: member.role),
                           if (member.role == 'consultant' &&
                               !member.hasDoctorProfile)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 4),
-                              child: StatusChip(label: 'No doctor profile'),
-                            ),
+                            const StatusChip(label: 'No doctor profile'),
                         ],
                       ),
                     ),
@@ -273,7 +289,7 @@ class StaffPage extends StatelessWidget {
                                 onReset: onResetPassword,
                               ),
                             ),
-                            child: const Text('Reset'),
+                            child: const Text('Edit password'),
                           ),
                           TextButton(
                             onPressed: () => onSetStaffStatus(
@@ -310,7 +326,7 @@ class StaffPage extends StatelessWidget {
         content: Text(
           member.role == 'consultant' && member.hasDoctorProfile
               ? 'Delete ${member.username}? Its linked doctor profile will be '
-                  'unlinked and deactivated. Patient encounters will be retained.'
+                    'unlinked and deactivated. Patient encounters will be retained.'
               : 'Delete ${member.username} and its login account?',
         ),
         actions: [
@@ -337,6 +353,7 @@ class AddStaffDialog extends StatefulWidget {
   /// Save callback.
   final Future<StaffMember?> Function(StaffAccountDraft) onSave;
   final ValueChanged<StaffMember> onLinkDoctor;
+  final ValueChanged<String> onOpenClinicalStaff;
 
   /// Creates the dialog.
   const AddStaffDialog({
@@ -344,6 +361,7 @@ class AddStaffDialog extends StatefulWidget {
     required this.roleOptions,
     required this.onSave,
     required this.onLinkDoctor,
+    required this.onOpenClinicalStaff,
   });
   @override
   State<AddStaffDialog> createState() => _AddStaffDialogState();
@@ -358,6 +376,10 @@ class _AddStaffDialogState extends State<AddStaffDialog> {
   bool active = true;
   bool isSaving = false;
   StaffMember? createdAccount;
+
+  bool _isClinicalRole(String? value) =>
+      const {'nurse', 'head_nurse', 'medical_officer'}.contains(value);
+
   @override
   void dispose() {
     name.dispose();
@@ -394,29 +416,55 @@ class _AddStaffDialogState extends State<AddStaffDialog> {
                 child: const Text('Do this later'),
               ),
             ] else ...[
-            LabeledTextField(label: 'Full Name', controller: name),
-            LabeledDropdown(
-              label: 'Assign Role',
-              value: role,
-              options: widget.roleOptions,
-              onChanged: (value) => setState(() => role = value),
-            ),
-            LabeledTextField(label: 'Username', controller: username),
-            TextFormField(
-              controller: password,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Temporary Password',
+              DropdownButtonFormField<String>(
+                initialValue: role,
+                decoration: const InputDecoration(labelText: 'Assign Role'),
+                items: widget.roleOptions
+                    .map(
+                      (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(value.replaceAll('_', ' ')),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) => setState(() => role = value),
               ),
-              validator: (value) => value == null || value.length < 8
-                  ? 'Use at least 8 characters'
-                  : null,
-            ),
-            SwitchListTile(
-              title: const Text('Account Status'),
-              value: active,
-              onChanged: (value) => setState(() => active = value),
-            ),
+              if (_isClinicalRole(role)) ...[
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text(
+                    'Clinical accounts need a ward, reporting Head Nurse, '
+                    'or department assignment. Continue to Clinical Staff '
+                    'Management to enter the login credentials and assignment.',
+                  ),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final selectedRole = role!;
+                    Navigator.pop(context);
+                    widget.onOpenClinicalStaff(selectedRole);
+                  },
+                  child: const Text('Continue to Clinical Staff Management'),
+                ),
+              ] else ...[
+                LabeledTextField(label: 'Full Name', controller: name),
+                LabeledTextField(label: 'Username', controller: username),
+                TextFormField(
+                  controller: password,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Temporary Password',
+                  ),
+                  validator: (value) => value == null || value.length < 8
+                      ? 'Use at least 8 characters'
+                      : null,
+                ),
+                SwitchListTile(
+                  title: const Text('Account Status'),
+                  value: active,
+                  onChanged: (value) => setState(() => active = value),
+                ),
+              ],
             ],
           ],
         ),
@@ -427,7 +475,7 @@ class _AddStaffDialogState extends State<AddStaffDialog> {
         label: AppStrings.cancel,
         onPressed: () => Navigator.pop(context),
       ),
-      if (createdAccount == null)
+      if (createdAccount == null && !_isClinicalRole(role))
         PrimaryButton(
           label: 'Save User Account',
           onPressed: isSaving ? null : _save,

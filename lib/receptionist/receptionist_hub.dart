@@ -122,6 +122,7 @@ class _ReceptionistHubState extends State<ReceptionistHub> {
         'invoice_number': 'Invoice',
         'patient_id': 'Patient',
         'total': 'Total',
+        'invoice_items': 'Charges',
         'status': 'Status',
         'issued_at': 'Issued',
       },

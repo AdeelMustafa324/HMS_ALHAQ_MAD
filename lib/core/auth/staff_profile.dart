@@ -1,5 +1,13 @@
 // Authenticated staff identity and database role used for application routing.
-enum UserRole { administrator, consultant, laboratory, receptionist }
+enum UserRole {
+  administrator,
+  consultant,
+  laboratory,
+  receptionist,
+  nurse,
+  headNurse,
+  medicalOfficer,
+}
 
 extension UserRoleLabel on UserRole {
   String get label => switch (this) {
@@ -7,6 +15,9 @@ extension UserRoleLabel on UserRole {
     UserRole.consultant => 'Consultant',
     UserRole.laboratory => 'Laboratory',
     UserRole.receptionist => 'Receptionist',
+    UserRole.nurse => 'Nurse',
+    UserRole.headNurse => 'Head Nurse',
+    UserRole.medicalOfficer => 'Medical Officer',
   };
 
   static UserRole? parse(String value) => switch (value) {
@@ -14,6 +25,9 @@ extension UserRoleLabel on UserRole {
     'consultant' => UserRole.consultant,
     'lab' => UserRole.laboratory,
     'receptionist' => UserRole.receptionist,
+    'nurse' => UserRole.nurse,
+    'head_nurse' => UserRole.headNurse,
+    'medical_officer' => UserRole.medicalOfficer,
     _ => null,
   };
 }

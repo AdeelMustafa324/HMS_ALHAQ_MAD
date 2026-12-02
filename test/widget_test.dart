@@ -7,6 +7,22 @@ import 'package:flutter_application_1/core/auth/staff_profile.dart';
 import 'package:flutter_application_1/main.dart';
 
 void main() {
+  testWidgets('missing Supabase configuration shows setup instructions', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SupabaseConfigurationRequiredApp());
+
+    expect(find.text('Supabase setup required'), findsOneWidget);
+    expect(find.textContaining('SUPABASE_URL'), findsOneWidget);
+    expect(find.textContaining('service-role key'), findsOneWidget);
+  });
+
+  test('clinical staff role names are recognized for routing', () {
+    expect(UserRoleLabel.parse('nurse'), UserRole.nurse);
+    expect(UserRoleLabel.parse('head_nurse'), UserRole.headNurse);
+    expect(UserRoleLabel.parse('medical_officer'), UserRole.medicalOfficer);
+  });
+
   testWidgets(
     'authenticated first-login account is gated for password change',
     (WidgetTester tester) async {

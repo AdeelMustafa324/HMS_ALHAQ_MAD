@@ -38,6 +38,8 @@ dependencies:
   pdf: ^3.11.1
   printing: ^5.13.1
   supabase_flutter: ^2.18.3
+  file_picker: ^13.4.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

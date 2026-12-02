@@ -16,11 +16,77 @@ Auth user or seed a password.
    writes.
 6. Run `supabase/migrations/009_doctor_account_linking.sql` to enforce
    consultant-to-doctor links and add optional doctor registry fields.
-7. Review the SQL Editor result for errors before using the schema.
+7. Run `supabase/migrations/010_clinical_staff_accounts.sql` to add clinical
+   staff account roles, ward/room/department assignments and administrator RLS.
+8. Run `supabase/migrations/011_clinical_care_workflows.sql` to add
+   assignment-scoped inpatient charting, medication administration records,
+   Head Nurse requests, and prescriber review/order creation.
+9. Run `supabase/migrations/012_doctor_records_and_weekly_shifts.sql` to add
+   private doctor identifiers/licence storage, recurring weekly staff shifts,
+   and Medical Officer doctor-account linking.
+10. Review the SQL Editor result for errors before using the schema.
+11. Run `supabase/migrations/013_ward_capacity_setup.sql` to add the Admin ward
+    capacity form, room/bed generation, and per-bed daily fees.
+12. Run `supabase/migrations/014_nurse_bed_ranges_and_head_nurse_ward.sql` to
+    require inclusive ward-wide bed ranges for active Nurses and enforce one
+    active Head Nurse assignment per ward. Resolve duplicate active Head Nurse
+    assignments first; the migration does not delete staff assignments.
+
+Before migration 014, check for duplicate active Head Nurse ward assignments:
+
+```sql
+select ward_id, count(*) as active_head_nurse_assignments
+from public.clinical_staff_assignments
+where assignment_role = 'head_nurse'
+  and is_active
+group by ward_id
+having count(*) > 1;
+```
+
+No rows means there are no duplicates. A migration statement that succeeds
+without returning rows is also expected; DDL statements do not return data.
 
 The script seeds the role names and the eight lab test names already present in
 the app. Lab parameter reference and critical ranges are intentionally unseeded
 and require clinical verification.
+
+Migration 010 adds Nurse, Head Nurse and Medical Officer accounts to
+`staff_profiles`. Deploy the updated `create-staff` Edge Function before
+creating these accounts. Nurse accounts require an active Head Nurse assignment
+that covers the nurse's scope; create the Head Nurse and ward assignment first.
+Migration 011 requires rooms to be linked to wards; use the Admin Wards and
+Rooms pages to configure ward, room, and wing data. Active inpatient records
+must have an active admission linked to the encounter. Medical Officers need an
+active doctor profile in their assigned department before they can approve
+medication or lab requests. Nursing chart entries are append-only. A Head
+Nurse's medication-change request is not a prescription until a Consultant or
+assigned Medical Officer approves it.
+Migration 012 creates the private `doctor-licenses` Storage bucket. It also
+requires deploying the updated `create-staff` Edge Function so new clinical
+accounts can save recurring shifts. The migration requests a PostgREST schema
+cache reload; if Admin still reports missing relationships or functions, run
+`NOTIFY pgrst, 'reload schema';` in SQL Editor and refresh the app.
+
+Migration 013 lets an Admin create a General ward with 1–50 beds, or a Room
+Ward with 1–10 rooms and one or two beds per room. It stores a daily fee on
+each bed and creates the ward, rooms, and beds in one database transaction.
+General ward beds are grouped under a system-created capacity room because
+the existing admission schema associates beds with rooms. Active staff,
+including receptionists and consultants, retain the existing read access to
+wards, rooms, and beds; admissions remain restricted by their existing role
+policies. An active admission snapshots its selected bed's daily fee. On
+discharge, a separate unpaid invoice is created with one item for the
+inclusive Asia/Karachi calendar days of the stay (minimum one day). The
+Receptionist Billing & Invoice view displays the generated itemized charge.
+Migration 014 records ordered bed-range endpoints for Nurse assignments across
+rooms in a ward, rejects overlapping active Nurse ranges, and limits each ward
+to one active Head Nurse. Update existing active Nurse assignments with a
+start/end range in Clinical Staff Management after applying the migration. If
+legacy ward-wide Nurse assignments overlap, temporarily deactivate them, set
+non-overlapping ranges, then reactivate them. To replace a ward's Head Nurse,
+temporarily deactivate its Nurse assignments, deactivate the current Head
+Nurse assignment, add the replacement, then reactivate the Nurses with the
+replacement selected.
 
 Do not paste any service-role or secret API key into this script. The SQL Editor
 executes with database-owner privileges. Verify role-specific RLS using an
