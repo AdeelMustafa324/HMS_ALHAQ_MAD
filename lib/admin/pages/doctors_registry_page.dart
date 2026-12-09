@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_result.dart';
+import '../../core/patient_identity.dart';
 import '../../core/repositories/admin_repository.dart';
 import '../core/constants/app_spacing.dart';
 import '../core/widgets/admin_widgets.dart';
@@ -290,7 +291,7 @@ class _DoctorsRegistryPageState extends State<DoctorsRegistryPage> {
                   ),
                   DataCell(Text(doctor['category']?.toString() ?? '')),
                   DataCell(Text(doctor['specialization']?.toString() ?? '')),
-                  DataCell(Text(doctor['cnic']?.toString() ?? 'Not provided')),
+                  DataCell(Text(displayNationalId(doctor['cnic'] as String?))),
                   DataCell(
                     StatusChip(label: doctor['status']?.toString() ?? ''),
                   ),
@@ -748,7 +749,7 @@ class _DoctorFormDialogState extends State<_DoctorFormDialog> {
                 validator: (value) {
                   final text = value?.trim() ?? '';
                   if (text.isEmpty && _isEditing) return null;
-                  return RegExp(r'^[0-9]{5}-?[0-9]{7}-?[0-9]$').hasMatch(text)
+                  return canonicalNationalId(text) != null
                       ? null
                       : 'Enter a valid 13-digit CNIC, with or without dashes';
                 },

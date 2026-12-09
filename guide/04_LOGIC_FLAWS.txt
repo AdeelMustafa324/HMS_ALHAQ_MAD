@@ -1,0 +1,150 @@
+WORKFLOW AND BUSINESS-LOGIC FLAWS
+=================================
+
+WF-001
+Severity: MEDIUM
+Where: lib/core/repositories/receptionist_repository.dart:112-142
+What is wrong: Patient and encounter inserts are separate. A failed encounter
+insert leaves a saved patient, while the UI reports that state and retry may
+create another patient.
+Why it matters: Registration can leave records only partially connected and
+inflate duplicate-patient risk.
+Evidence: The repository inserts the patient before issuing the encounter
+insert; no transaction spans both writes.
+Suggested fix: Create both in one transactional RPC, or return the saved
+patient ID and provide a safe resume path. Requires a database migration/RPC.
+
+WF-002
+Severity: MEDIUM
+Where: lib/core/repositories/receptionist_repository.dart:223-227;
+       lib/receptionist/token_queue_view.dart:40-57
+What is wrong: The token stream loads encounters without a date or active-state
+filter, while the screen labels the results today's active queue.
+Why it matters: Historical and completed/cancelled visits can inflate today's
+queue and mislead reception staff.
+Evidence: The query orders encounters; the view filters encounter type only.
+Suggested fix: Filter by local hospital date and eligible statuses in the
+database query. No schema change is required if existing columns are sufficient.
+
+WF-003
+Severity: HIGH
+Where: lib/receptionist/register_patient_view.dart:102-123, 130-141, 476-481;
+       lib/core/repositories/receptionist_repository.dart:112-143
+What is wrong: The inpatient CTA says it proceeds to bed allocation, but its
+handler only creates a patient and inpatient encounter, then resets the form.
+It does not create an admission or reserve a bed.
+Why it matters: Reception cannot complete the advertised admission handoff;
+the inpatient workflow starts with no bed or admission context.
+Evidence: The handler invokes registration and sets encounter type only.
+Suggested fix: Preserve the created patient/encounter context and route to an
+atomic admission-and-bed allocation flow. Requires a transactional RPC.
+
+WF-004
+Severity: HIGH
+Where: lib/receptionist/billing_view.dart:13-45;
+       lib/receptionist/receptionist_hub.dart:20-254;
+       lib/core/repositories/receptionist_repository.dart:148-163
+What is wrong: The billing screen exposes invoice editing and status changes,
+but the Receptionist hub has no payment-capture or payment-reconciliation page.
+Payment insertion exists in the repository only.
+Why it matters: Staff cannot record ordinary cash/insurance settlement through
+the app, while an invoice can appear paid without a matching payment.
+Evidence: Hub page definitions omit payments; repository has payment writes.
+Suggested fix: Add invoice-linked payment and reversal screens, then derive
+balance/status through the transactional design in DB-010.
+
+WF-005
+Severity: MEDIUM
+Where: lib/receptionist/insurance_claim_view.dart:10-49
+What is wrong: Claims have basic editable fields and status, but the UI does
+not implement supporting-document upload or an explicit review workflow.
+Evidence: The schema has claim_documents; the app-level workflow does not use it.
+Why it matters: Staff cannot complete a document-backed claim review in the
+normal insurance workflow.
+Suggested fix: Add protected attachment handling and permission-checked review
+transitions. Confirm a private Storage bucket/policy before enabling uploads.
+
+WF-006
+Severity: MEDIUM
+Where: lib/core/repositories/laboratory_repository.dart:24-30;
+       lib/laboratory/screens/test_queue_screen.dart:162-225
+What is wrong: The Lab queue includes cancelled orders and offers result entry
+for every order that is not completed.
+Why it matters: The database RPC rejects cancelled orders, so staff are sent
+into an action that cannot succeed.
+Evidence: Queue query has no cancelled-status exclusion; migration 008:191-206
+rejects result entry for cancelled orders.
+Suggested fix: Filter cancelled rows or disable result entry for them.
+No database change is required.
+
+WF-007
+Severity: MEDIUM
+Where: lib/laboratory/app_shell.dart:126-150;
+       lib/core/repositories/laboratory_repository.dart:47-55
+What is wrong: The Lab UI displays critical alerts but has no acknowledge
+action, although the database policy supports acknowledgement.
+Why it matters: Staff cannot record that a critical result was reviewed, so
+unacknowledged alerts cannot be operationally distinguished from handled ones.
+Suggested fix: Add a role-checked acknowledge action and display actor/time.
+Evidence: Migration 008:131-159 supplies acknowledgement policy.
+
+WF-008
+Severity: MEDIUM
+Where: lib/receptionist/verification_view.dart:12-29;
+       migration 005, 005_billing_and_insurance.sql:113-122
+What is wrong: The verification form can change verification_status but does
+not record verified_by or verified_at as one protected operation.
+Why it matters: A document may be marked verified without attributable evidence
+of who verified it or when.
+Evidence: The schema defines attribution columns; editable fields omit them.
+Suggested fix: Add an RPC that records status, authenticated verifier, and
+timestamp atomically; keep attribution fields read-only in the UI.
+
+WF-009
+Severity: MEDIUM
+Where: lib/laboratory/screens/report_screen.dart:174-182;
+       lib/receptionist/receptionist_hub.dart:206-210
+What is wrong: PDF print/share actions do not write a print-log event. The
+Receptionist Print Log page is read-only and its record definition has no fields.
+Why it matters: Printed or shared reports may be absent from the hospital's
+document-access audit trail.
+Evidence: Report actions call the printing package; no print-log write appears.
+Suggested fix: Write a print event after successful output, with document,
+patient/encounter, authenticated staff, and output type.
+
+WF-010
+Severity: MEDIUM
+Where: lib/consultant/consultant_module.dart:1183-1204, 1292-1308;
+       lib/core/repositories/consultant_repository.dart:177-199;
+       migrations 005 and 013
+What is wrong: Only bed-stay charges are demonstrably auto-invoiced on
+discharge. Consultation fee selection is saved as an encounter decision;
+automatic invoice items for consultation, lab orders/results, or procedures
+were not found. A room choice is not itself a charge.
+Why it matters: Delivered services can be missed in billing, and staff lack a
+reliable source-to-invoice reconciliation.
+Evidence: Migration 013 inserts the bed invoice item; the Consultant repository
+upserts the decision record. No other automatic invoice-item insertion was
+found in the checked code/migrations. External deployed logic is UNVERIFIED.
+Suggested fix: Add idempotent charge creation at approved service events and
+link each invoice item to its source. Requires new transactional functions and
+the source relationships in DB-013.
+
+WF-011
+Severity: MEDIUM
+Where: invoices and insurance_claims, migration 005:48-62, 90-108;
+       lib/receptionist/insurance_claim_view.dart:21-43
+What is wrong: Claims store a manually entered requested_amount and invoices
+have no separate insurer-share or patient-share amount; no automatic split or
+adjudication-to-invoice reconciliation was found.
+Why it matters: The patient's due balance and the insurer receivable can
+diverge from the actual covered amount.
+Evidence: Invoice stores subtotal, discount, and total; claim stores
+requested_amount/status. No share-calculation path is present in reviewed code.
+External deployed logic is UNVERIFIED.
+Suggested fix: Define coverage, deductible, copay, denial, and adjudication
+rules; store approved insurer/patient shares and reconcile them transactionally.
+Requires a migration and finance-policy backfill.
+
+Other workflow mismatches are documented once in
+07_CODE_VS_DB_MISMATCHES.txt: MISM-001 through MISM-004.

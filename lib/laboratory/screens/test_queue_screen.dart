@@ -39,83 +39,85 @@ class _TestQueueScreenState extends State<TestQueueScreen> {
 
   @override
   Widget build(BuildContext context) => StreamBuilder<List<LabOrder>>(
-        stream: _queue,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return _messageCard(
-              'Unable to load the laboratory queue.',
-              onRetry: _retryQueue,
-            );
-          }
-          if (snapshot.connectionState == ConnectionState.waiting &&
-              !snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final orders = (snapshot.data ?? const <LabOrder>[])
-              .where(_matches)
-              .toList();
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Container(
-                decoration: cardDeco(),
-                padding: const EdgeInsets.all(12),
-                child: TextField(
-                  controller: _search,
-                  onChanged: (value) => setState(() => _query = value.trim()),
-                  style: inter(13),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: 'Filter by patient, ID, test or doctor...',
-                    hintStyle: inter(12.5, color: AppColors.muted),
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      size: 18,
-                      color: AppColors.muted,
-                    ),
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.close, size: 16),
-                            onPressed: () {
-                              _search.clear();
-                              setState(() => _query = '');
-                            },
-                          ),
-                    filled: true,
-                    fillColor: AppColors.bg,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                  ),
+    stream: _queue,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _messageCard(
+          'Unable to load the laboratory queue.',
+          onRetry: _retryQueue,
+        );
+      }
+      if (snapshot.connectionState == ConnectionState.waiting &&
+          !snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final orders = (snapshot.data ?? const <LabOrder>[])
+          .where(
+            (order) => order.status != OrderStatus.cancelled && _matches(order),
+          )
+          .toList();
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            decoration: cardDeco(),
+            padding: const EdgeInsets.all(12),
+            child: TextField(
+              controller: _search,
+              onChanged: (value) => setState(() => _query = value.trim()),
+              style: inter(13),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Filter by patient, ID, test or doctor...',
+                hintStyle: inter(12.5, color: AppColors.muted),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  size: 18,
+                  color: AppColors.muted,
+                ),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () {
+                          _search.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+                filled: true,
+                fillColor: AppColors.bg,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: AppColors.border),
                 ),
               ),
-              const SizedBox(height: 14),
-              if (orders.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: Text(
-                      'No records yet',
-                      style: inter(13, color: AppColors.muted),
-                    ),
-                  ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (orders.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Center(
+                child: Text(
+                  'No records yet',
+                  style: inter(13, color: AppColors.muted),
                 ),
-              for (final order in orders)
-                _OrderCard(
-                  order: order,
-                  onEnter: () => widget.onEnterResult(order.id),
-                  onPdf: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ReportPreviewScreen(order: order),
-                    ),
-                  ),
+              ),
+            ),
+          for (final order in orders)
+            _OrderCard(
+              order: order,
+              onEnter: () => widget.onEnterResult(order.id),
+              onPdf: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ReportPreviewScreen(order: order),
                 ),
-            ],
-          );
-        },
+              ),
+            ),
+        ],
       );
+    },
+  );
 
   bool _matches(LabOrder order) {
     if (_query.isEmpty) return true;

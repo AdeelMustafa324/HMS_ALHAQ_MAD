@@ -51,7 +51,10 @@ class _ReceptionistLiveRecordsViewState
     });
     final result = await _repository.listRows(
       widget.definition.table,
-      widget.definition.columns.keys.join(', '),
+      {
+        ...widget.definition.columns.keys,
+        ...widget.definition.fields.map((f) => f.name),
+      }.join(', '),
       orderBy: widget.definition.orderBy,
       ascending: widget.definition.table == 'beds',
     );
@@ -131,6 +134,31 @@ class _ReceptionistLiveRecordsViewState
             padding: EdgeInsets.all(24),
             child: Center(child: Text('No records yet')),
           )
+        else if (MediaQuery.sizeOf(context).width < 650)
+          for (final row in rows)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final field in widget.definition.columns.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          '${field.value}: ${_format(row[field.key])}',
+                        ),
+                      ),
+                    if (widget.definition.writable)
+                      TextButton.icon(
+                        onPressed: () => _editRecord(record: row),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Edit record'),
+                      ),
+                  ],
+                ),
+              ),
+            )
         else
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -156,10 +184,6 @@ class _ReceptionistLiveRecordsViewState
                                 IconButton(
                                   onPressed: () => _editRecord(record: row),
                                   icon: const Icon(Icons.edit_outlined),
-                                ),
-                                IconButton(
-                                  onPressed: () => _deleteRecord(row),
-                                  icon: const Icon(Icons.delete_outline),
                                 ),
                               ],
                             ),
@@ -231,9 +255,7 @@ class _ReceptionistLiveRecordsViewState
               child: ListTile(
                 leading: const Icon(Icons.bed),
                 title: Text('Bed ${bed['bed_number'] ?? ''}'),
-                subtitle: Text(
-                  'Rs. ${bed['daily_rate'] ?? 0} / day',
-                ),
+                subtitle: Text('Rs. ${bed['daily_rate'] ?? 0} / day'),
                 trailing: Wrap(
                   spacing: 4,
                   children: [
@@ -387,8 +409,7 @@ class _ReceptionRecordFormState extends State<_ReceptionRecordForm> {
     ),
     'bed_id' => (
       table: 'beds',
-      columns:
-          'bed_number, daily_rate, room_id, status, rooms(room_number, wards(name))',
+      columns: 'bed_number, daily_rate, room_id, status, rooms(room_number, wards(name))',
       orderBy: 'bed_number',
     ),
     'plan_id' => (
@@ -441,9 +462,9 @@ class _ReceptionRecordFormState extends State<_ReceptionRecordForm> {
     'room_id' => '${row['room_number']} · ${row['room_type']}',
     'bed_id' =>
       'Bed ${row['bed_number']} · '
-      '${(row['rooms'] as Map?)?['room_number'] ?? 'Ward bed'} · '
-      '${((row['rooms'] as Map?)?['wards'] as Map?)?['name'] ?? 'Ward'} · '
-      'Rs. ${row['daily_rate'] ?? 0}/day · ${row['status']}',
+          '${(row['rooms'] as Map?)?['room_number'] ?? 'Ward bed'} · '
+          '${((row['rooms'] as Map?)?['wards'] as Map?)?['name'] ?? 'Ward'} · '
+          'Rs. ${row['daily_rate'] ?? 0}/day · ${row['status']}',
     'plan_id' => '${row['name']} · ${row['plan_type']}',
     'claim_id' => '${row['claim_number']} · ${row['status']}',
     _ => row['id'].toString(),

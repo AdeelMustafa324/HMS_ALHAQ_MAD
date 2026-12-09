@@ -5,6 +5,7 @@ import 'package:flutter_application_1/core/app_result.dart';
 import 'package:flutter_application_1/core/auth/auth_repository.dart';
 import 'package:flutter_application_1/core/auth/staff_profile.dart';
 import 'package:flutter_application_1/main.dart';
+import 'package:flutter_application_1/receptionist/token_queue_view.dart';
 
 void main() {
   testWidgets('missing Supabase configuration shows setup instructions', (
@@ -22,6 +23,42 @@ void main() {
     expect(UserRoleLabel.parse('head_nurse'), UserRole.headNurse);
     expect(UserRoleLabel.parse('medical_officer'), UserRole.medicalOfficer);
   });
+
+  test(
+    'token queue includes only active visits on the hospital-local date',
+    () {
+      final rows = [
+        {
+          'encounter_type': 'opd',
+          'status': 'waiting',
+          'started_at': '2026-12-07T00:30:00+05:00',
+        },
+        {
+          'encounter_type': 'emergency',
+          'status': 'in_consultation',
+          'started_at': '2026-12-06T23:59:00+05:00',
+        },
+        {
+          'encounter_type': 'opd',
+          'status': 'completed',
+          'started_at': '2026-12-07T08:00:00+05:00',
+        },
+        {
+          'encounter_type': 'inpatient',
+          'status': 'waiting',
+          'started_at': '2026-12-07T08:00:00+05:00',
+        },
+      ];
+
+      final active = activeTokenEncountersForToday(
+        rows,
+        now: DateTime.utc(2026, 12, 7, 10),
+      );
+
+      expect(active, hasLength(1));
+      expect(active.single['status'], 'waiting');
+    },
+  );
 
   testWidgets(
     'authenticated first-login account is gated for password change',

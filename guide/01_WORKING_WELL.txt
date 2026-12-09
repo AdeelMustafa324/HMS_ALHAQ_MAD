@@ -1,0 +1,67 @@
+WORKING WELL
+============
+These are verified strengths in the repository. They do not prove that the
+corresponding migration or Edge Function is deployed.
+
+AUTHENTICATION AND ACCOUNT BOUNDARIES
+-------------------------------------
+- Username login is normalized before the hidden Auth email alias is formed.
+  Evidence: lib/core/auth/auth_repository.dart.
+- Workspace routing requires a staff profile and active status. A required
+  first-use password change blocks entry into the workspace.
+  Evidence: lib/main.dart:149-188; lib/core/auth/auth_repository.dart.
+- Consultant resolution requires an active Consultant profile linked to an
+  active doctor. Encounter ownership uses the linked doctor.
+  Evidence: lib/core/repositories/consultant_repository.dart:10-36;
+  supabase/migrations/007_consultant_encounter_isolation.sql:2-55.
+- Administrative Edge Function handlers validate an active administrator
+  despite verify_jwt=false in config.toml. The own-password handler is scoped
+  to the authenticated caller.
+  Evidence: supabase/functions/_shared/admin_auth.ts:22-68;
+  supabase/config.toml:1-14.
+- The local hms_secrets.env file is untracked and ignored by Git; the documented
+  .env.example is present and tracked. No values are included in this report.
+
+DATABASE INTEGRITY AND CLINICAL WORKFLOWS
+-----------------------------------------
+- Most relational identifiers use UUID foreign keys with explicit delete
+  behavior; core clinical, laboratory, admission, and billing tables have
+  meaningful uniqueness and nonnegative-amount checks.
+  Evidence: migrations 001-006.
+- A partial unique index prevents more than one active admission per bed, and
+  migration 013 creates ward capacity in one database transaction.
+  Evidence: migration 004:54-56; migration 013:26-311.
+- Consultant access is encounter-scoped. Clinical nursing writes and review
+  decisions are mediated by database functions with role and assignment checks.
+  Evidence: migrations 007 and 011.
+- Prescriptions reference doctors, and clinical staff bed/range endpoints
+  reference beds; those reviewed identifiers have explicit foreign keys.
+  Evidence: migration 002:84-92; migrations 010:29-45 and 014:4-15.
+- Lab result submission has an RPC that checks active Lab role and order state,
+  computes result flags, creates critical alerts, and completes the order.
+  Evidence: migration 008:191-206, 254-306.
+- Nurse bed ranges are ordered and overlapping active ranges are rejected;
+  an active Head Nurse is limited to one assignment per ward.
+  Evidence: migration 014:118-274.
+- Ward setup creates the ward, rooms, and beds transactionally. Admissions
+  snapshot bed fees, and discharge creates an itemized room/bed invoice.
+  Evidence: migration 013:26-311, 313-465.
+- Monetary columns use fixed-precision numeric types; event timestamps are
+  generally timestamptz and date-only fields use date.
+  Evidence: migrations 005 and 012.
+
+APPLICATION QUALITY
+-------------------
+- Repositories return typed success/failure results; loading, retry, and empty
+  states exist on inspected connected screens.
+  Evidence: lib/core/app_result.dart and connected module screens.
+- Tests cover password-change gating, clinical role restrictions and request
+  approval, ward capacity validation, and Admin layout.
+  Evidence: test/widget_test.dart, test/clinical_workflow_test.dart,
+  test/ward_setup_form_test.dart, test/admin_layout_test.dart.
+- Admin records and doctors, staff, rooms, insurance, and dashboard code use
+  database repositories rather than hardcoded production records.
+  Evidence: lib/admin/controllers/ and lib/core/repositories/admin_repository.dart.
+
+The principal verified risks and missing workflows are indexed in
+02_CRITICAL_FLAWS.txt and detailed in the later guide files.

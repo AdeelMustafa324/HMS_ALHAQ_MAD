@@ -3,13 +3,14 @@ import {
   handleRequest,
   jsonResponse,
   requiredString,
+  requiredPassword,
 } from "../_shared/admin_auth.ts";
 
 Deno.serve((request) =>
   handleRequest(request, async ({ adminClient }, body) => {
     const username = requiredString(body, "username", 40).toLowerCase();
     const fullName = requiredString(body, "full_name", 160);
-    const password = requiredString(body, "password", 256);
+    const password = requiredPassword(body);
     const role = requiredString(body, "role", 32);
     const status = requiredString(body, "status", 16);
     const contactPhone = body.contact_phone;
@@ -17,9 +18,6 @@ Deno.serve((request) =>
     const assignments = body.assignments ?? [];
     if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
       return jsonResponse(400, { error: "Username must be 3–40 lowercase letters, digits, dots, underscores or hyphens." });
-    }
-    if (password.length < 6) {
-      return jsonResponse(400, { error: "Password must contain at least 6 characters." });
     }
     if (![
       "admin",

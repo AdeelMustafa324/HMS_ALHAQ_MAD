@@ -1,7 +1,28 @@
 // Realtime token queue sourced from public.encounters.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/repositories/receptionist_repository.dart';
+
+List<Map<String, dynamic>> activeTokenEncountersForToday(
+  Iterable<Map<String, dynamic>> rows, {
+  required DateTime now,
+}) {
+  final hospitalNow = now.toUtc().add(const Duration(hours: 5));
+  return rows.where((row) {
+    if (!const {'waiting', 'in_consultation'}.contains(row['status']) ||
+        !const {'opd', 'emergency'}.contains(row['encounter_type'])) {
+      return false;
+    }
+    final startedAt = DateTime.tryParse(row['started_at']?.toString() ?? '');
+    if (startedAt == null) return false;
+    final hospitalStartedAt = startedAt.toUtc().add(const Duration(hours: 5));
+    return hospitalStartedAt.year == hospitalNow.year &&
+        hospitalStartedAt.month == hospitalNow.month &&
+        hospitalStartedAt.day == hospitalNow.day;
+  }).toList();
+}
 
 class TokenQueueView extends StatefulWidget {
   const TokenQueueView({super.key});
@@ -13,11 +34,45 @@ class TokenQueueView extends StatefulWidget {
 class _TokenQueueViewState extends State<TokenQueueView> {
   final ReceptionistRepository _repository = const ReceptionistRepository();
   int _retryIndex = 0;
+  Timer? _midnight;
+  late Stream<List<Map<String, dynamic>>> _queue;
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<Map<String, dynamic>>>(
+  void initState() {
+    super.initState();
+    _subscribe();
+  }
+
+  void _subscribe() {
+    const offset = Duration(hours: 5);
+    final now = DateTime.now().toUtc();
+    final local = now.add(offset);
+    final start = DateTime.utc(
+      local.year,
+      local.month,
+      local.day,
+    ).subtract(offset);
+    _queue = _repository.watchTokenQueue(start);
+    _retryIndex++;
+    _midnight?.cancel();
+    _midnight = Timer(
+      start.add(const Duration(days: 1)).difference(now),
+      () => setState(_subscribe),
+    );
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => StreamBuilder<List<Map<String, dynamic>>>(
     key: ValueKey(_retryIndex),
-    stream: _repository.watchTokenQueue(),
+    stream: _queue,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
         return Center(
@@ -26,7 +81,7 @@ class _TokenQueueViewState extends State<TokenQueueView> {
             children: [
               const Text('Unable to load the live token queue.'),
               TextButton(
-                onPressed: () => setState(() => _retryIndex++),
+                onPressed: () => setState(_subscribe),
                 child: const Text('Retry'),
               ),
             ],
@@ -37,13 +92,10 @@ class _TokenQueueViewState extends State<TokenQueueView> {
           !snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
       }
-      final encounters = (snapshot.data ?? const <Map<String, dynamic>>[])
-          .where(
-            (row) =>
-                row['encounter_type'] == 'opd' ||
-                row['encounter_type'] == 'emergency',
-          )
-          .toList();
+      final encounters = activeTokenEncountersForToday(
+        snapshot.data ?? const <Map<String, dynamic>>[],
+        now: DateTime.now(),
+      );
       final waiting = encounters
           .where((row) => row['status'] == 'waiting')
           .length;
@@ -62,7 +114,10 @@ class _TokenQueueViewState extends State<TokenQueueView> {
             spacing: 16,
             runSpacing: 12,
             children: [
-              _QueueMetric(title: 'Total Tokens Today', value: '${encounters.length}'),
+              _QueueMetric(
+                title: 'Total Tokens Today',
+                value: '${encounters.length}',
+              ),
               _QueueMetric(title: 'Waiting', value: '$waiting'),
               _QueueMetric(title: 'In Consultation', value: '$consulting'),
             ],
@@ -83,9 +138,11 @@ class _TokenQueueViewState extends State<TokenQueueView> {
                     row['token_number']?.toString() ?? '—',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  title: Text('Patient ${row['patient_id'] ?? '—'}'),
+                  title: Text(
+                    "${row['patient_name']} · ${row['medical_record_number']}",
+                  ),
                   subtitle: Text(
-                    'Doctor ${row['doctor_id'] ?? 'unassigned'} · ${row['started_at'] ?? ''}',
+                    'Doctor ${row['doctor_name'] ?? 'unassigned'} · ${row['started_at'] ?? ''}',
                   ),
                   trailing: Chip(
                     label: Text(

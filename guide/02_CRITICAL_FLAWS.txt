@@ -1,0 +1,21 @@
+PRIORITY FLAWS
+==============
+No finding met the CRITICAL severity threshold from repository evidence.
+The highest severity assigned is HIGH. These IDs are the top priority items;
+the complete evidence blocks appear only in their designated files.
+
+HIGH PRIORITY
+-------------
+DB-001   Admission patient and encounter can disagree. See 03_DATABASE_FLAWS.
+DB-004   Encounter deletion can cascade clinical history. See 03_DATABASE_FLAWS.
+SEC-001  Any Lab-role account can write across the Lab queue. See 05_SECURITY.
+WF-003   The advertised inpatient handoff does not create an admission/bed.
+         See 04_LOGIC_FLAWS.
+WF-004   Reception billing has no payment-capture screen. See 04_LOGIC_FLAWS.
+
+Also prioritize DB-011 (audit gaps), DB-010 (financial reconciliation), and
+WF-001 (non-atomic patient/encounter creation). Their detailed findings are in
+03_DATABASE_FLAWS.txt and 04_LOGIC_FLAWS.txt.
+
+None of these findings establish that the live project is currently exposed or
+has corrupted data. Live database and RLS verification was blocked by HTTP 401.

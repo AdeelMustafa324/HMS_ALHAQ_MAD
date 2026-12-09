@@ -1,0 +1,86 @@
+CODE, DOCUMENTATION, AND DATABASE MISMATCHES
+============================================
+Each mismatch is recorded here once. Other guide files reference the ID.
+Database behavior below is the intended migration behavior; deployed behavior
+is UNVERIFIED.
+
+MISM-001
+Severity: MEDIUM
+Where: lib/receptionist/receptionist_hub.dart:206-210;
+       migration 006, 006_operations_audit_and_views.sql:214-221
+What is wrong: The Receptionist hub exposes a Print Log read page, but the
+database gives SELECT access only to Admin; active staff may insert their own
+rows but cannot read them.
+Why it matters: Receptionists reach a screen that returns an RLS permission
+error instead of print history.
+Evidence: The hub registers print_logs; migration 006 has no receptionist
+SELECT policy and its read policy is Admin-only.
+Suggested fix: Decide whether Receptionists should read print history. Grant a
+least-privilege read policy or remove the page. Requires a migration if granted.
+
+MISM-002
+Severity: MEDIUM
+Where: lib/receptionist/receptionist_hub.dart:96-115, 282-294;
+       migration 004, 004_rooms_and_admissions.sql:150-153
+What is wrong: The Receptionist hub exposes writable bed fields, but RLS gives
+staff read access and restricts bed management to Admin.
+Why it matters: Users can open an allocation editor whose writes are rejected.
+Evidence: The generic record definition makes the page writable; bed policies
+do not grant Receptionist bed inserts, updates, or deletes.
+Suggested fix: Make the screen read-only and use an admission bed-reservation
+workflow, or explicitly authorize a safe role. Migration needed to broaden RLS.
+
+MISM-003
+Severity: MEDIUM
+Where: lib/receptionist/receptionist_hub.dart:172-178;
+       lib/receptionist/live_records_view.dart:563-570;
+       migration 004, 004_rooms_and_admissions.sql:43-52
+What is wrong: The UI allows cancellation without discharged_at, but the
+database requires discharged_at for every non-admitted status, including
+cancelled.
+Why it matters: The UI accepts an action that the database rejects.
+Evidence: The form requires a date only for discharged; the table check applies
+to all non-admitted statuses.
+Suggested fix: Separate cancellation from discharge timestamps or change the
+form and constraint to agree. Requires a migration if schema semantics change.
+
+MISM-004
+Severity: LOW
+Where: README_ADMIN_MODULE.md:22-23; lib/core/supabase_config.dart:4
+What is wrong: The Admin setup notes name a Dart define that differs from the
+publishable-key define read by app configuration.
+Why it matters: Following the module README alone may leave startup
+configuration incomplete.
+Evidence: README_ADMIN_MODULE.md specifies SUPABASE_KEY; app config reads
+SUPABASE_PUBLISHABLE_KEY.
+Suggested fix: Align the module README with the source configuration.
+Documentation-only change; no migration.
+
+DOC-001
+Severity: MEDIUM
+Where: PROJECT_REFERENCE.txt:134-138, 270-273, 345-356, 484-487,
+       535-536, 997-1002; migrations 008, 010-014
+What is wrong: The reference inventory stops at migration 009 and four roles.
+It also says nursing tables/RLS are absent and Lab access is assigned-order
+scoped, which conflicts with later migrations.
+Why it matters: Teams can omit required clinical setup and rely on an obsolete
+Lab assignment policy description when planning access controls.
+Evidence: Migration 008 broadens Lab queue access; migration 011 creates
+nursing tables/RLS. Migrations 010-014 add roles and operational schema.
+Suggested fix: Refresh migration, role, schema, and RLS sections. Documentation
+only; no migration.
+
+DOC-002
+Severity: LOW
+Where: README.md:11-12, 93-94; supabase/README_SQL_EDITOR.md:8-30
+What is wrong: The root setup step says apply 007-013, while the current ordered
+SQL Editor instructions continue through migration 014.
+Why it matters: A new install following only the root step can miss Nurse bed
+ranges and the one-Head-Nurse-per-ward rule.
+Evidence: Migration 014 is the latest numbered migration and SQL Editor notes
+require it after 013.
+Suggested fix: Update the root setup step to include 014 and link the exact
+complete sequence. Documentation-only change; no migration.
+
+The REST API probe returned HTTP 401 for both configured key types, so no
+migration-vs-live drift can be asserted. See 00_README.txt and 11_DIAGNOSTIC_SQL.

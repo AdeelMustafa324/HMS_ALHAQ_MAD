@@ -1,0 +1,101 @@
+A. Rules that change the database
+
+Q1. Lab queue (SEC-001). Who may enter results?
+
+A. Any lab user works on any order (shared queue), and the system records who did it. (select)
+B. Only the lab user the order is assigned to.
+
+Q2. Token numbers (DB-003).
+
+A. Reset every day, per queue (OPD token 1, 2, 3 each morning).
+B. One running number forever.(per year, MR-26---)
+
+Q3. Deleting visits (DB-004).
+
+A. Block deleting a visit once it has clinical records. Use "cancel/void" instead. (select)
+B. Keep admin hard delete as it is. 
+
+Q4. Deleting staff accounts (DB-005).
+
+A. Staff with any history can only be disabled, never deleted. Staff with no history can be deleted.
+B. Allow deleting anyone and keep their old records without a name.(select)
+
+Q5. Patient's primary doctor (DB-014).
+
+A. Not needed. The doctor stays on each visit.
+B. Add a permanent "primary doctor" to each patient.(add doctor for patient for consultant, Medical officer, multiptle doctors)
+
+Q6. Readmission (DB-006). Can a patient be admitted again under the same visit?
+
+A. Yes, allow several admissions per visit, but only one active at a time.
+B. No, one admission per visit.
+B. Identifiers(select)
+
+Q7. CNIC format (DB-002).
+
+A. 13 digits, stored without dashes (shown as 35201-1234567-1). Duplicates are blocked.
+B. Same, but also allow patients with no CNIC (children and emergencies) using a B-Form number or "unknown", with a flag.(give option for nill)
+
+Q8. Phone (DB-015).
+
+A. Pakistani mobile format, stored as +923XXXXXXXXX.(this format this is also not necessary)
+B. Any digits, 10 to 15 long.
+C. Billing
+
+Q9. Payments (WF-004, DB-010).
+
+A. Allow partial payments. Don't allow paying more than the balance. Refunds are separate entries and never edit old payments.(select)
+B. Full payment only, no refunds.
+
+Q10. Insurance split (WF-011).
+(hide the insurance tab completetly )
+A. Skip it for now. Keep a manually entered claim amount, and do the split later with the hospital's rules.
+B. Build it now. If so, tell me how coverage works (a percentage per plan, a fixed copay, or both). 
+
+Q11. Automatic charges (WF-010). Which services should land on the bill automatically?
+
+A. Consultation fee, lab tests and bed stay (medicine is skipped, as you said).
+B. Also procedures.( all things medicine is skip because the pharmary module is not created yet still add this for manual entering in bill)
+D. Screens and access
+
+Q12. Receptionist and Print Log (MISM-001).
+
+A. Receptionists can read the print history of their own prints.(select)
+B. Remove the screen for receptionists.
+
+Q13. Receptionist and bed editing (MISM-002).
+
+A. Bed screen becomes read-only. Beds change only through admission, discharge or admin.(select)
+B. Let receptionists edit beds.
+
+Q14. Cancelling an admission (MISM-003).
+
+A. Cancelled admissions don't need a discharge date.
+B. Keep the date required.
+E. Safety and scope ( give option with keeping every record date and time )
+
+Q15. Medical limits. I will not let the agent invent vital-sign ranges or lab reference ranges. Pick one:
+
+A. Skip them for now (leave as in the audit's FTR-002 and DB-008).
+B. You'll supply ranges approved by a doctor, and I'll include them.(admin can add them also create users in lab the lab admin also edit and create them)
+
+Q16. Passwords (SEC-002, SEC-003).
+
+A. Minimum 8 characters everywhere. The bootstrap script asks for a one-time password at run time and doesn't document a fixed one.(select)
+B. Keep the current rules.
+
+Q17. Where to run. Confirm all three:
+
+The fixes run only against your test Supabase project.
+The agent writes the migration files, and you paste them into the SQL Editor one at a time.
+Before the first migration, you run the diagnostic SQL (11_DIAGNOSTIC_SQL.txt) and send me any rows it finds, such as duplicate CNICs or admissions that don't match their visits.
+F. Order of work (select)
+
+Q18. Do you agree with this order?
+
+Quick wins in the app (no migration)
+Migration 015: identifiers and integrity
+Migration 016: atomic registration and admission, tokens
+Migration 017: lab access and audit coverage
+Migration 018: billing and payment screen
+Migration 019: transfers, handover, rounds and messaging (add it after we finish the Nurse and Medical Officer feature list)

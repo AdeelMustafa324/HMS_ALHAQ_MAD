@@ -1,16 +1,17 @@
 # Al-Haq HMS
 
 Flutter Hospital Management System using Supabase Auth and Postgres. The root
-Flutter app is under `lib/`; the `integrate/` directory contains separate
-projects and is not part of this app.
+Flutter app is under `lib/`.
 
 ## Requirements and setup
 
 1. Install Flutter and Node.js.
 2. From the project root, run `flutter pub get`.
-3. Apply `supabase/all_migrations.sql` and then migrations `007` through `013`
-   in order using the Supabase SQL Editor. See
-   [SQL editor notes](supabase/README_SQL_EDITOR.md).
+3. Use a disposable test Supabase project only. For a fresh schema, apply
+      `supabase/all_migrations.sql` and migrations `007` through `020` in order
+      using the SQL Editor. Before applying any audit-fix migration to an existing
+      schema, run `guide/11_DIAGNOSTIC_SQL.txt` and review its results first. See
+      [SQL editor notes](supabase/README_SQL_EDITOR.md).
 4. Configure only the public project URL and publishable/anon key for Flutter:
 
    Copy `.env.example` to `.env` and replace the example values with your
@@ -28,23 +29,22 @@ projects and is not part of this app.
 
 ## Initial administrator
 
-The one-time bootstrap script requires `SUPABASE_URL`,
-`SUPABASE_SECRET_KEY`, and `HMS_BOOTSTRAP_ADMIN_PASSWORD=admin123` in its process
-environment. It creates the confirmed Auth identity `admin@hms.local` and its
-`staff_profiles` record with `must_change_password=true`.
+The one-time bootstrap script requires `SUPABASE_URL` and
+`SUPABASE_SECRET_KEY` in its process environment. Run it in an interactive
+terminal; it prompts for a hidden, one-time password (8-128 characters) and
+creates the confirmed Auth identity `admin@hms.local` and its `staff_profiles`
+record with `must_change_password=true`.
 
 ```powershell
 $env:SUPABASE_URL = 'https://your-project.supabase.co'
 $env:SUPABASE_SECRET_KEY = '<secret key supplied through your secure environment>'
-$env:HMS_BOOTSTRAP_ADMIN_PASSWORD = 'admin123'
 node scripts/bootstrap_admin.mjs
 Remove-Item Env:SUPABASE_SECRET_KEY
-Remove-Item Env:HMS_BOOTSTRAP_ADMIN_PASSWORD
 ```
 
 Do not paste secrets into source files, command history, logs, or chat. Sign in
-with username `admin` and password `admin123`; the app requires a password change
-before opening any workspace.
+with username `admin` and the one-time password entered at the prompt; the app
+requires a password change before opening any workspace.
 
 ## Edge Functions and staff accounts
 
@@ -69,7 +69,7 @@ authentication, staff account listing/actions, and the forced password-change
 flow are implemented in the root app. Staff create/reset/status/delete and
 password change depend on the Edge Functions being deployed and configured.
 The Admin module uses live repositories for its dashboard, doctors, rooms,
-wards, insurance providers, laboratory catalogue, fee schedules, procedure
+wards, laboratory catalogue, fee schedules, procedure
 checklists, audit/print logs, reports, staff accounts, and clinical staff
 assignments. Clinical staff accounts require migration 010 and the updated
 `create-staff` Edge Function. Nurse and Head Nurse workspaces support
@@ -102,9 +102,15 @@ To replace a ward's Head Nurse, temporarily deactivate that ward's Nurse
 assignments, deactivate the existing Head Nurse assignment, add the replacement,
 then reactivate the Nurses with the replacement selected.
 
-Receptionist patient registration/lookup, encounter queues, bed availability,
-admissions, billing, claims and print records use live repositories, though not
-every screen is a complete operational workflow. Consultant encounter,
+Receptionist patient registration/lookup, encounter queues, read-only bed
+availability, admissions, billing and print records use live repositories.
+Insurance navigation is hidden in Reception and Admin. Reception
+can read its own print history after migration 015. Migration 016 registers
+patients and visits together and reserves the selected bed for inpatients.
+Reception can collect partial payments and record refunds in the Cashier tab.
+Admins can map effective fees to lab tests and procedure checklists. Migration 017 lets lab staff work a shared queue
+through validated result submission and server-attributed alert acknowledgement.
+Consultant encounter,
 prescription, lab-order/result, fee/room and document screens are connected to
 the database; Laboratory queue, result entry, reports and critical alerts are
 also database-backed. None of these integrations replaces end-to-end testing
@@ -112,7 +118,14 @@ against a migrated Supabase test project.
 
 ## Verification checklist
 
-- [ ] Sign in as `admin` / `admin123` and change the password.
+Run `npm ci` and `npm run test:db` for the disposable database suite.
+The runner applies all migrations and runs each SQL regression under
+`guide/implement`. It also plans the guide's diagnostic queries against the
+migrated catalog. On Node 24 or newer, `npm run test:edge` runs the five
+Edge Function handlers with synthetic Supabase responses. Run `flutter test`
+and `flutter analyze` for the app.
+
+- [ ] Sign in as `admin` with the one-time bootstrap password and change it.
 - [ ] Create a Receptionist from User & Staff Accounts, then sign in as them.
 - [ ] Reset a staff password and require a password change at next sign-in.
 - [ ] Disable the Receptionist and verify sign-in is denied; re-enable afterward.

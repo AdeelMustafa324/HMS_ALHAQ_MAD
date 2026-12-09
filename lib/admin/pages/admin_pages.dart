@@ -58,39 +58,54 @@ class DashboardPage extends StatelessWidget {
       children: [
         Text(AppStrings.dashboard, style: AppTextStyles.heading),
         const SizedBox(height: AppSpacing.lg),
-        Wrap(
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.md,
-          children: [
-            StatCard(
-              title: 'Today’s Registrations',
-              subtitle: 'آج کی رجسٹریشن',
-              value: value?.registrations ?? '',
-              footer: '',
-              color: AppColors.primary,
-            ),
-            StatCard(
-              title: 'Room Occupancy Rate',
-              subtitle: 'کمرہ استعمال',
-              value: value?.occupancyRate ?? '',
-              footer: '',
-              color: AppColors.success,
-            ),
-            StatCard(
-              title: 'Revenue',
-              subtitle: 'آمدنی',
-              value: value?.revenue ?? '',
-              footer: '',
-              color: AppColors.warning,
-            ),
-            StatCard(
-              title: 'Active OT Cases',
-              subtitle: 'فعال کیسز',
-              value: value?.activeOtCases ?? '',
-              footer: '',
-              color: AppColors.danger,
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 960
+                ? 4
+                : constraints.maxWidth >= 480
+                ? 2
+                : 1;
+            final width =
+                (constraints.maxWidth - (columns - 1) * AppSpacing.md) /
+                columns;
+            final cards = [
+              StatCard(
+                title: 'Today’s Registrations',
+                subtitle: 'آج کی رجسٹریشن',
+                value: value?.registrations ?? '—',
+                footer: '',
+                color: AppColors.primary,
+              ),
+              StatCard(
+                title: 'Room Occupancy Rate',
+                subtitle: 'کمرہ استعمال',
+                value: value?.occupancyRate ?? '—',
+                footer: '',
+                color: AppColors.success,
+              ),
+              StatCard(
+                title: 'Revenue',
+                subtitle: 'آمدنی',
+                value: value?.revenue ?? '—',
+                footer: '',
+                color: AppColors.warning,
+              ),
+              StatCard(
+                title: 'Active OT Cases',
+                subtitle: 'فعال کیسز',
+                value: value?.activeOtCases ?? '—',
+                footer: '',
+                color: AppColors.danger,
+              ),
+            ];
+            return Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.md,
+              children: [
+                for (final card in cards) SizedBox(width: width, child: card),
+              ],
+            );
+          },
         ),
         const SizedBox(height: AppSpacing.lg),
         LayoutBuilder(
@@ -159,7 +174,6 @@ class DashboardPage extends StatelessWidget {
       ],
     );
   }
-
 }
 
 /// Staff accounts page with search and account actions.

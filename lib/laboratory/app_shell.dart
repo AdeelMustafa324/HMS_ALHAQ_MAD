@@ -84,46 +84,68 @@ class _AppShellState extends State<AppShell> {
       context: context,
       backgroundColor: Colors.white,
       isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: FutureBuilder<AppResult<List<Map<String, dynamic>>>>(
-            future: _alerts,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final result = snapshot.data;
-              if (result == null) return const Text('No records yet');
-              return switch (result) {
-                AppFailure<List<Map<String, dynamic>>>(:final message) =>
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(message),
-                      TextButton(
-                        onPressed: () {
-                          setState(
-                            () => _alerts = _repository.loadCriticalAlerts(),
-                          );
-                          Navigator.pop(context);
-                          _showAlerts();
-                        },
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                AppSuccess<List<Map<String, dynamic>>>(:final data) =>
-                  _alertList(data),
-              };
-            },
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: FutureBuilder<AppResult<List<Map<String, dynamic>>>>(
+              future: _alerts,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final result = snapshot.data;
+                if (result == null) return const Text('No records yet');
+                return switch (result) {
+                  AppFailure<List<Map<String, dynamic>>>(:final message) =>
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(message),
+                        TextButton(
+                          onPressed: () {
+                            setState(
+                              () => _alerts = _repository.loadCriticalAlerts(),
+                            );
+                            Navigator.pop(context);
+                            _showAlerts();
+                          },
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  AppSuccess<List<Map<String, dynamic>>>(:final data) =>
+                    _alertList(
+                      data,
+                      onAcknowledge: (alertId) async {
+                        final result = await _repository
+                            .acknowledgeCriticalAlert(alertId);
+                        if (!mounted) return;
+                        switch (result) {
+                          case AppFailure<void>(:final message):
+                            ScaffoldMessenger.of(this.context)
+                                .showSnackBar(SnackBar(content: Text(message)));
+                          case AppSuccess<void>():
+                            final refreshedAlerts = _repository
+                                .loadCriticalAlerts();
+                            setState(() => _alerts = refreshedAlerts);
+                            if (context.mounted) setSheetState(() {});
+                        }
+                      },
+                    ),
+                };
+              },
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _alertList(List<Map<String, dynamic>> alerts) => Column(
+  Widget _alertList(
+    List<Map<String, dynamic>> alerts, {
+    required Future<void> Function(String alertId) onAcknowledge,
+  }) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -145,9 +167,30 @@ class _AppShellState extends State<AppShell> {
                     color: AppColors.redSoft,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(
-                    '${alert['message'] ?? 'Critical result'} · ${alert['created_at'] ?? ''}',
-                    style: inter(12.5, color: AppColors.red),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${alert['message'] ?? 'Critical result'} · ${alert['created_at'] ?? ''}',
+                        style: inter(12.5, color: AppColors.red),
+                      ),
+                      const SizedBox(height: 8),
+                      if (alert['acknowledged_at'] == null)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () =>
+                                onAcknowledge(alert['id'].toString()),
+                            icon: const Icon(Icons.check_circle_outline),
+                            label: const Text('Acknowledge'),
+                          ),
+                        )
+                      else
+                        Text(
+                          'Acknowledged by ${alert['acknowledged_by'] ?? 'unknown'} · ${alert['acknowledged_at']}',
+                          style: inter(11, color: AppColors.muted),
+                        ),
+                    ],
                   ),
                 ),
             ],
@@ -313,7 +356,7 @@ class _AppShellState extends State<AppShell> {
               final result = snapshot.data;
               final hasAlerts =
                   result is AppSuccess<List<Map<String, dynamic>>> &&
-                  result.data.isNotEmpty;
+                  result.data.any((alert) => alert['acknowledged_at'] == null);
               return IconButton(
                 onPressed: _showAlerts,
                 icon: Stack(

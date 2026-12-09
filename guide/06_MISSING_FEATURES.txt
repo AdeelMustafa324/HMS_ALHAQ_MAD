@@ -1,0 +1,99 @@
+MISSING FEATURES AND OPERATIONAL READINESS
+==========================================
+This section distinguishes implemented capabilities from gaps. Severity
+describes the operational impact if the feature is required by the hospital.
+Existing defects are documented once elsewhere and referenced by ID.
+
+CURRENTLY PRESENT
+-----------------
+- Nurse and Head Nurse assignment-scoped vitals, nursing notes, fluid entries,
+  medication administration, and Head Nurse requests are defined in migration
+  011 and exposed through the clinical workflow repository/workspace.
+- Medical Officer accounts require a linked active doctor profile and can
+  review medication/lab requests in migration 011.
+- Ward, room, bed, nurse bed-range, Head Nurse assignment, and weekly shift
+  setup exist in migrations 010-014 and Admin screens.
+- Laboratory queue, result entry, reports, claims, admission, discharge billing,
+  audit and print-log records exist in some form; see their workflow findings.
+
+MUST HAVE BEFORE FULL INPATIENT USE
+-----------------------------------
+FTR-001
+Severity: MEDIUM
+Where: lib/core/clinical_staff_workspace.dart;
+       migrations 010-014 (no transfer/handover/round entity or workflow)
+What is wrong: Assignment-scoped charting exists, but there is no dedicated
+bed/ward transfer, structured handover, or round workflow in the reviewed app
+and schema.
+Why it matters: Staff cannot reliably record responsibility transfer or
+ward-round completion as structured events.
+Evidence: Current nursing records cover vitals, notes, fluids, and medication
+outcomes; there is no corresponding transfer/handover/round flow.
+Suggested fix: Add transfer history, from/to ward-bed, time, actor, reason,
+approval, handover note, and round records before enabling full inpatient
+operations. Requires new tables, RLS, and workflow screens.
+
+FTR-002
+Severity: MEDIUM
+Where: supabase/README_SQL_EDITOR.md:49-51;
+       supabase/migrations/003_laboratory.sql
+What is wrong: Lab parameter reference and critical ranges are intentionally
+unseeded and require clinical verification.
+Why it matters: Automatic result flags and critical-alert behavior depend on
+correct, approved ranges for each test and patient context.
+Evidence: Deployment notes explicitly say ranges are unseeded; the result RPC
+uses the configured parameter values.
+Suggested fix: Have qualified clinicians approve test units, normal/critical
+ranges, age/sex applicability, and version history before production use.
+Requires approved seed data/migration; do not guess clinical thresholds.
+
+SHOULD HAVE
+-----------
+FTR-003
+Severity: MEDIUM
+Where: lib/consultant/consultant_module.dart and migrations 001-014
+What is wrong: No doctor-to-doctor messaging workflow or message table is
+present in the reviewed modules or schema.
+Why it matters: Consultants cannot record a timely handoff or clarification
+between doctors inside the patient-care record.
+Evidence: The schema covers encounters and clinical notes but has no message
+entity or message policy; the Consultant module has no messaging screen.
+Suggested fix: Add encounter-linked messages with sender/recipient, timestamps,
+read state, retention, access rules, and audit events. Requires migration,
+RLS, and app workflow.
+
+FTR-004
+Severity: MEDIUM
+Where: consultation_notes.follow_up_remarks in migration 002;
+       reviewed app modules and migrations 001-014
+What is wrong: Follow-up is represented as free-text remarks, not a scheduled
+appointment with date, owner, status, and reminder lifecycle.
+Why it matters: A clinician can recommend a follow-up without a trackable
+appointment for reception or the patient.
+Evidence: The schema has follow_up_remarks but no appointment/scheduling table
+or workflow in the reviewed modules.
+Suggested fix: Add encounter-linked appointments with date/time, clinician,
+status, cancellation reason, and reminder policy. Requires migration and UI.
+
+LATER
+-----
+FTR-005
+Severity: LOW
+Where: PROJECT_REFERENCE.txt, section 1 "Known limitations"; app network flows
+What is wrong: Offline/connection-loss operation is documented as unsupported;
+no durable local clinical write queue was evidenced.
+Why it matters: Temporary connectivity loss can interrupt non-emergency work
+and leave staff unsure whether a write succeeded.
+Evidence: The project reference identifies offline handling as unimplemented.
+The live behavior is UNVERIFIED.
+Suggested fix: After the online transactional workflows are reliable, design
+explicit read-only/offline modes and idempotent retry for safe writes. This is
+not a substitute for server-side transactions.
+
+EXISTING FINDINGS TO FIX
+------------------------
+The bed-allocation handoff and payment capture are WF-003 and WF-004.
+Claim document/review work is WF-005. Print-log completeness is WF-009.
+Admission and bed RLS mismatches are MISM-001 through MISM-003.
+The Nurse/Medical Officer roles themselves are implemented; no missing-role
+finding is raised for those roles.

@@ -8,6 +8,7 @@ import '../../admin/models/staff_account_draft.dart';
 import '../../admin/models/admin_record_definition.dart';
 import '../../admin/models/staff_member.dart';
 import '../app_result.dart';
+import '../patient_identity.dart';
 import '../supabase_client.dart';
 import 'repository_base.dart';
 
@@ -15,6 +16,16 @@ final class AdminRepository extends RepositoryBase {
   const AdminRepository();
 
   static const _adminTables = <String, Set<String>>{
+    'lab_test_parameters': {
+      'lab_test_id',
+      'name',
+      'unit',
+      'reference_low',
+      'reference_high',
+      'critical_low',
+      'critical_high',
+      'clinical_verification_required',
+    },
     'doctors': {'full_name', 'category', 'specialization', 'status'},
     'rooms': {
       'ward_id',
@@ -26,7 +37,7 @@ final class AdminRepository extends RepositoryBase {
     },
     'wards': {'name', 'ward_type', 'status'},
     'insurance_providers': {'name', 'contact_info', 'status'},
-    'lab_tests': {'code', 'name', 'specimen', 'status'},
+    'lab_tests': {'code', 'name', 'specimen', 'status', 'fee_schedule_id'},
     'fee_schedules': {
       'fee_code',
       'service_name',
@@ -35,20 +46,26 @@ final class AdminRepository extends RepositoryBase {
       'effective_until',
       'status',
     },
-    'procedure_checklists': {'code', 'procedure_name', 'status'},
+    'procedure_checklists': {
+      'code',
+      'procedure_name',
+      'status',
+      'fee_schedule_id',
+    },
     'audit_logs': {},
     'print_logs': {},
     'admin_operational_report_summary': {},
   };
 
   static const _adminSelects = <String, String>{
+    'lab_test_parameters': 'id, lab_test_id, name, unit, reference_low, reference_high, critical_low, critical_high, clinical_verification_required',
     'doctors': 'id, full_name, category, specialization, status',
     'rooms': 'id, room_number, room_type, ward_id, wing, daily_rate, status, wards(name)',
     'wards': 'id, name, ward_type, status',
     'insurance_providers': 'id, name, contact_info, status',
-    'lab_tests': 'id, code, name, specimen, status',
+    'lab_tests': 'id, code, name, specimen, status, fee_schedule_id',
     'fee_schedules': 'id, fee_code, service_name, amount, effective_from, effective_until, status',
-    'procedure_checklists': 'id, code, procedure_name, status',
+    'procedure_checklists': 'id, code, procedure_name, status, fee_schedule_id',
     'audit_logs': 'id, actor_username, action, table_name, record_id, changed_columns, occurred_at',
     'print_logs':
         'id, document_type, printed_by, patient_id, encounter_id, printed_at',
@@ -203,21 +220,22 @@ final class AdminRepository extends RepositoryBase {
     String table, {
     String? selectedId,
   }) async {
-    if (table != 'wards') {
+    if (!const {'wards', 'fee_schedules', 'lab_tests'}.contains(table)) {
       return const AppFailure('This reference data source is not available.');
     }
     try {
+      final label = table == 'fee_schedules' ? 'service_name' : 'name';
       final rows = await supabaseClient
-          .from('wards')
-          .select('id, name')
+          .from(table)
+          .select('id, $label')
           .eq('status', 'active')
-          .order('name');
+          .order(label);
       final options = List<Map<String, dynamic>>.from(rows);
       if (selectedId != null &&
           !options.any((option) => option['id'] == selectedId)) {
         final selected = await supabaseClient
-            .from('wards')
-            .select('id, name')
+            .from(table)
+            .select('id, $label')
             .eq('id', selectedId)
             .maybeSingle();
         if (selected != null) options.add(selected);
@@ -284,6 +302,8 @@ final class AdminRepository extends RepositoryBase {
     String? licenseFileName,
   }) async {
     String? uploadedPath;
+    final cnicError = validateOptionalNationalId(cnic);
+    if (cnicError != null) return AppFailure(cnicError);
     try {
       final current = await supabaseClient
           .from('doctor_registry_private')
@@ -321,7 +341,7 @@ final class AdminRepository extends RepositoryBase {
       await supabaseClient.from('doctor_registry_private').upsert({
         'doctor_id': doctorId,
         'date_of_birth': dateOfBirth,
-        'cnic': cnic?.trim().isEmpty == true ? null : cnic?.trim(),
+        'cnic': canonicalNationalId(cnic ?? ''),
         'license_document_path': licensePath,
       });
 

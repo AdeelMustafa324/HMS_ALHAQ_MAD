@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_result.dart';
+import '../core/patient_identity.dart';
 import '../core/repositories/receptionist_repository.dart';
 
 class CnicLookupView extends StatefulWidget {
@@ -67,7 +68,7 @@ class _CnicLookupViewState extends State<CnicLookupView> {
     padding: const EdgeInsets.all(24),
     children: [
       Text(
-        'Patient Identity & CNIC Lookup',
+        'Patient identity lookup',
         style: Theme.of(context).textTheme.headlineSmall,
       ),
       const SizedBox(height: 20),
@@ -79,16 +80,15 @@ class _CnicLookupViewState extends State<CnicLookupView> {
               child: TextFormField(
                 controller: _cnic,
                 decoration: const InputDecoration(
-                  labelText: 'CNIC Number / B-Form',
-                  hintText: 'xxxxx-xxxxxxx-x',
+                  labelText: 'CNIC, B-Form or medical record number',
+                  hintText: 'xxxxx-xxxxxxx-x or MR-…',
                   prefixIcon: Icon(Icons.badge),
                 ),
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Enter a CNIC or B-Form number';
-                  }
-                  if (!RegExp(r'^\d{5}-?\d{7}-?\d$').hasMatch(value.trim())) {
-                    return 'Enter a valid CNIC/B-Form number';
+                  if (value == null ||
+                      (!isMedicalRecordNumber(value) &&
+                          canonicalNationalId(value) == null)) {
+                    return 'Enter a valid CNIC, B-Form or MR number';
                   }
                   return null;
                 },
@@ -140,7 +140,9 @@ class _CnicLookupViewState extends State<CnicLookupView> {
           ),
           const SizedBox(height: 8),
           Text('MR Number: ${patient['medical_record_number'] ?? '—'}'),
-          Text('National ID: ${patient['national_id'] ?? '—'}'),
+          Text(
+            'National ID: ${displayNationalId(patient['national_id'] as String?)}',
+          ),
           Text(
             'Guardian: ${patient['guardian_name'] ?? '—'} '
             '(${patient['guardian_relation'] ?? '—'})',
@@ -155,11 +157,6 @@ class _CnicLookupViewState extends State<CnicLookupView> {
                 onPressed: () => _editPatient(patient),
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Edit patient'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _deletePatient(patient),
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Delete patient'),
               ),
             ],
           ),
@@ -212,8 +209,8 @@ class _CnicLookupViewState extends State<CnicLookupView> {
       'full_name': 'Full name',
       'guardian_name': 'Guardian name',
       'guardian_relation': 'Guardian relation',
-      'national_id': 'National ID',
-      'phone': 'Phone',
+      'national_id': 'CNIC / B-Form (if available)',
+      'phone': 'Mobile number (optional)',
       'gender': 'Gender (male/female/other)',
       'city': 'City',
       'address': 'Address',
@@ -243,15 +240,13 @@ class _CnicLookupViewState extends State<CnicLookupView> {
                       decoration: InputDecoration(labelText: entry.value),
                       validator: (value) {
                         final text = value?.trim() ?? '';
+                        if (entry.key == 'national_id') {
+                          return validateOptionalNationalId(text);
+                        }
+                        if (entry.key == 'phone') {
+                          return validateOptionalMobile(text);
+                        }
                         if (text.isEmpty) return 'Required';
-                        if (entry.key == 'national_id' &&
-                            !RegExp(r'^\d{5}-?\d{7}-?\d$').hasMatch(text)) {
-                          return 'Enter a valid CNIC/B-Form number';
-                        }
-                        if (entry.key == 'phone' &&
-                            !RegExp(r'^[0-9+()\-\s]{7,20}$').hasMatch(text)) {
-                          return 'Enter a valid phone number';
-                        }
                         if (entry.key == 'gender' &&
                             ![
                               'male',
@@ -296,45 +291,17 @@ class _CnicLookupViewState extends State<CnicLookupView> {
     final result = await _repository.updateRecord(
       'patients',
       patient['id'] as String,
-      changes,
-    );
-    if (!mounted) return;
-    _showPatientResult(result);
-    if (result is AppSuccess<void>) _search();
-  }
-
-  Future<void> _deletePatient(Map<String, dynamic> patient) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete patient?'),
-        content: const Text(
-          'Patients with linked visits or records cannot be deleted.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final result = await _repository.deleteRecord(
-      'patients',
-      patient['id'] as String,
+      {
+        ...changes,
+        'national_id': canonicalNationalId(changes['national_id']!),
+        'phone': canonicalMobile(changes['phone']!),
+      },
     );
     if (!mounted) return;
     _showPatientResult(result);
     if (result is AppSuccess<void>) {
-      setState(() {
-        _matches = const [];
-        _visits = const [];
-      });
+      _cnic.text = patient['medical_record_number'] as String;
+      await _search();
     }
   }
 

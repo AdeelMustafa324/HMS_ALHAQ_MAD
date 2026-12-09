@@ -1,0 +1,56 @@
+PERFORMANCE, TESTING, AND APPLICATION QUALITY
+=============================================
+
+QUA-001
+Severity: MEDIUM
+Where: FK/query columns in migrations 002, 003, 005, 006; explicit index lists
+       at 002:106-111, 003:97-103, 005:128-137, 006:92-98
+What is wrong: Several referencing FK columns lack explicit supporting
+indexes, including patients.created_by; consultation_notes.doctor_id;
+prescriptions.encounter_id/doctor_id; prescription_items.prescription_id;
+lab_orders.lab_test_id/ordered_by; lab_results.lab_test_parameter_id/entered_by;
+invoices.encounter_id/insurance_claim_id; invoice_items.invoice_id; and
+document/claim reviewer references.
+Why it matters: Encounter history, joins, and parent deletes can become slower
+as data grows.
+Evidence: FK definitions exist without matching indexes in the cited migration
+index lists. This is a static observation, not measured production latency.
+Suggested fix: Confirm with live query plans and add indexes for measured
+high-use joins and FK paths. Requires a migration, preferably concurrent
+index creation where deployment tooling permits.
+
+QUA-002
+Severity: MEDIUM
+Where: test/widget_test.dart, test/clinical_workflow_test.dart,
+       test/ward_setup_form_test.dart, test/admin_layout_test.dart
+What is wrong: Tests cover focused widgets and workflow rules but do not
+establish end-to-end persistence against a migrated Supabase project.
+Why it matters: Cross-screen transactions, RLS boundaries, Edge Functions,
+storage, and deployed schema drift can remain undetected.
+Evidence: The repository has four focused tests; deployment notes explicitly
+say connected workflows still need end-to-end validation.
+Suggested fix: Add integration tests against a disposable migrated Supabase
+project with separate role accounts. Do not run these against production.
+
+QUA-003
+Severity: LOW
+Where: PROJECT_REFERENCE.txt, section 1 "Known limitations"
+What is wrong: Offline and connection-loss handling is documented as absent.
+Why it matters: A dropped connection can interrupt work or leave uncertain
+write outcomes.
+Evidence: The project reference lists offline handling as unimplemented.
+Suggested fix: Design safe, idempotent retries and explicit connection/error
+states after transactional server workflows are in place. See FTR-005.
+
+OTHER QUALITY NOTES
+-------------------
+- The Admin module and connected repositories show loading, error/retry, and
+  empty-state paths in inspected screens.
+- Existing Admin/doctor/staff screens use live repositories rather than sample
+  patient or billing rows. The presence of screenshots under hms_admin_screens
+  is not evidence that those values are seeded in the app.
+- The project reference says an integrate/ directory exists separately, but
+  no integrate/ directory was present in the enumerated checkout. This may be
+  a stale description; no project behavior depends on it.
+- No confirmed deprecated API finding was made from the reviewed source.
+- Queue date/status filtering is detailed as WF-002, not repeated here.

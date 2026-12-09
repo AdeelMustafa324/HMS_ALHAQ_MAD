@@ -1,0 +1,218 @@
+DATABASE FLAWS
+==============
+The findings below describe the schema as written in migrations 001-014.
+They do not assert that the live project has applied those migrations.
+
+DB-001
+Severity: HIGH
+Where: public.admissions.patient_id and encounter_id; migration 004,
+       004_rooms_and_admissions.sql:36-43
+What is wrong: Both columns have independent foreign keys, with no constraint
+that the encounter belongs to the same patient as the admission.
+Why it matters: A wrong-patient admission can mis-scope inpatient care and
+produce incorrect bed charges.
+Evidence: Migration 011 joins active admissions only when patient_id and
+encounter.patient_id match; the admission table itself permits a mismatch.
+Suggested fix: Add a composite patient/encounter relationship or a validating
+trigger/RPC. Requires a migration and a data audit/backfill first.
+
+DB-002
+Severity: MEDIUM
+Where: public.patients.national_id; migration 002,
+       002_patients_and_encounters.sql:3-19
+What is wrong: national_id is required and unique as exact text, but has no
+format or canonicalization check. Doctor CNIC is also exact-text unique and
+only checks trimmed length, not a canonical format.
+Why it matters: Arbitrary patient IDs are accepted and punctuation or spacing
+variants can represent the same person while evading duplicate detection.
+Evidence: Patient national_id is TEXT NOT NULL UNIQUE; doctor_registry_private
+CNIC is optional, unique, and length-checked in migration 012:3-12.
+Suggested fix: Agree the accepted formats, normalize before storing, and
+validate canonical values. Decide whether unknown patient IDs are allowed.
+Requires a migration and cleanup of existing values before stronger checks.
+
+DB-003
+Severity: MEDIUM
+Where: patients.medical_record_number and encounters.token_number; migration
+       002, 002_patients_and_encounters.sql:3-7, 21-48
+What is wrong: MR numbers are globally unique random values with no collision
+retry. Tokens are globally unique and sequence-generated only when the caller
+omits a value; caller-supplied formats are unchecked. lpad truncates token
+sequence strings longer than four characters, so sequence value 10000 collides
+with an earlier token and blocks insertion.
+Why it matters: A rare MR collision or the token sequence threshold can reject
+registration; token scope is not daily or queue-specific.
+Evidence: The generation function formats the token with lpad(..., 4, '0')
+and the table uses a global token uniqueness constraint.
+Suggested fix: Use non-truncating token formatting and a documented numbering
+scope. Add collision retry for MR values. Requires a migration; backfill only
+if numbering scope changes.
+
+DB-004
+Severity: HIGH
+Where: encounters and encounter-owned clinical rows; migrations 002 and 011
+What is wrong: Admins can delete encounters, and several related clinical
+records cascade, while audit rows store changed column names rather than old
+and new row values.
+Why it matters: A mistaken deletion can destroy clinical history that the
+audit table cannot reconstruct.
+Evidence: migration 002:59-104, 218-219; migration 011:16-104; audit schema
+and trigger in migration 006:76-90, 226-275.
+Suggested fix: Prefer void/archive semantics and block hard deletion once
+clinical history exists. Define retention and legally required archival.
+Requires a migration and a retention/backfill plan.
+
+DB-005
+Severity: MEDIUM
+Where: staff_profiles references; migrations 001-002 and
+       supabase/functions/delete-staff/index.ts:12-29
+What is wrong: Deleting an Auth user cascades to staff_profiles, but historical
+references such as patients.created_by and encounters.receptionist_id have
+default NO ACTION behavior. The delete-staff function then attempts Auth user
+deletion.
+Why it matters: Deleting a staff account with historical records can fail
+after an administrator expects the account lifecycle action to complete.
+Evidence: staff_profiles references auth.users with CASCADE in migration 001;
+historical staff references in migration 002 do not specify ON DELETE behavior.
+Suggested fix: Disable accounts for history-bearing staff. Define explicit
+archive/nullification behavior and return a clear delete error. Migration
+needed only if deletion semantics are changed.
+
+DB-006
+Severity: MEDIUM
+Where: public.admissions.encounter_id; migration 004,
+       004_rooms_and_admissions.sql:36-56
+What is wrong: encounter_id is unique for all admission statuses, so an
+encounter can never have a second admission row after cancellation/discharge.
+Why it matters: A replacement admission or readmission episode cannot be
+represented against the same encounter.
+Evidence: The table declares a unique encounter_id constraint; a separate
+partial index only addresses active bed occupancy.
+Suggested fix: If repeat episodes are required, allow multiple rows and enforce
+only the intended active-admission rule. Requires a migration and data review.
+
+DB-007
+Severity: MEDIUM
+Where: admissions, lab_orders, encounters, insurance_claims, claim_documents;
+       migrations 002-005
+What is wrong: Lifecycle statuses are not consistently tied to timestamps,
+actors, or ordering. Admission discharge checks require a timestamp for every
+non-admitted status, including cancelled, but do not validate time order.
+Why it matters: Status and history fields can contradict one another; the
+cancelled admission case also causes the UI mismatch MISM-003.
+Evidence: migration 004:43-52; migration 003:43-55; migration 002:21-35;
+migration 005:90-123.
+Suggested fix: Define status/timestamp invariants and enforce them in
+constraints or transactional functions. Requires a migration.
+
+DB-008
+Severity: MEDIUM
+Where: triage_vitals.pulse_rate, temperature, weight_kg; migration 002:59-68
+What is wrong: Numeric checks require only values greater than zero; they have
+no finite-value or clinical upper-bound checks.
+Why it matters: Implausible measurements can be persisted and mislead triage.
+Evidence: Triage uses unconstrained-precision numeric with only > 0 checks;
+migration 011 adds stronger finite checks to nursing vitals.
+Suggested fix: Add clinically approved finite/range validation. Requires a
+migration and clinical sign-off on limits.
+
+DB-009
+Severity: MEDIUM
+Where: public.wards.ward_type; migration 004:3-11, 140-142; migration 013:26-66,
+       130-137
+What is wrong: ward_type is free text and the room/bed capacity validator runs
+on room/bed changes, not when ward_type changes.
+Why it matters: An Admin can change a ward type without validating its
+existing layout, creating unsupported or over-capacity wards.
+Evidence: The migration defines no ward_type check and attaches capacity
+triggers only to room/bed changes.
+Suggested fix: Add an allowed-type constraint and validate type changes in an
+atomic function. Requires a migration and existing-value cleanup.
+
+DB-010
+Severity: MEDIUM
+Where: invoices, invoice_items, payments; migration 005:48-85, 195-200,
+       243-246
+What is wrong: Amounts are nonnegative, but constraints do not reconcile
+invoice totals to items or discounts, prevent payments exceeding balance, or
+derive invoice status from payment/reversal state.
+Why it matters: The database can persist financially inconsistent invoices
+even when the displayed total appears valid.
+Evidence: Amount checks exist, but receptionist invoice updates and payment
+creation are separately permitted.
+Suggested fix: Use one transactional billing RPC/ledger and explicit void or
+refund entries; derive or verify totals and balance in the database. Migration
+and reconciliation of existing invoices are required.
+
+DB-011
+Severity: HIGH
+Where: audit trigger installation and tables introduced in migrations 010-012
+What is wrong: The fixed audit-trigger list from migration 006 omits later
+clinical assignment, nursing, medication, request, doctor-private, and shift
+tables.
+Why it matters: Sensitive clinical and staffing changes can occur without the
+repository's audit trail.
+Evidence: migration 006:281-297 lists installed trigger targets; examples of
+later tables are in migrations 010:29-72, 011:16-104, and 012:3-64.
+Suggested fix: Add audit coverage in the creating migrations and preserve
+actor, event, and before/after values as policy allows. Requires migrations.
+
+DB-012
+Severity: MEDIUM
+Where: audit_logs.record_id; claim_documents storage_path; doctor license paths
+       in migrations 005:113-125 and 006:76-90, 012:3-45
+What is wrong: audit_logs.record_id is polymorphic and has no FK; storage paths
+are text and have no relational guarantee that a protected object exists.
+Migrations configure the doctor license bucket but not a claim-document
+bucket contract.
+Why it matters: Audit references can point to missing rows, and claim files
+may be orphaned or misprotected if no external storage setup exists.
+Evidence: These fields are plain UUID/text without relational object FKs.
+Actual Storage configuration is UNVERIFIED.
+Suggested fix: Keep polymorphic references explicit and validate in code;
+define and secure the claim-document bucket/path contract. Verify live Storage
+objects and policies before changing schema.
+
+DB-013
+Severity: MEDIUM
+Where: public.invoice_items; migration 005,
+       005_billing_and_insurance.sql:65-75; migration 013:18-24
+What is wrong: An invoice item has invoice and fee-schedule references, and
+migration 013 adds an admission FK, but no typed link to a lab order,
+prescription, or procedure case.
+Why it matters: Clinical work cannot be reliably reconciled to its invoice
+line; free-text descriptions do not prevent missed or duplicate charges.
+Evidence: No source FK exists in the original invoice_items definition;
+admission_id is the only later clinical source FK.
+Suggested fix: Add nullable, mutually exclusive source FKs or a typed charge
+source table and enforce one line per billable event. Requires a migration and
+a backfill/reconciliation of existing invoice lines. See WF-010 for the
+missing automatic charge workflow.
+
+DB-014
+Severity: LOW
+Where: public.patients and public.encounters; migration 002,
+       002_patients_and_encounters.sql:3-35
+What is wrong: Patients have no patient-level doctor link; doctor_id is
+attached to each encounter. That is valid for per-visit assignment, but does
+not model a persistent primary doctor.
+Why it matters: If the hospital needs continuity with a designated provider,
+the app cannot store that relationship independently of a visit.
+Evidence: encounters has doctor_id; patients has no doctor_id column.
+Whether a primary-provider link is required is UNVERIFIED.
+Suggested fix: Keep encounter-level doctor assignment; add optional
+patients.primary_doctor_id REFERENCES doctors(id) only if hospital policy
+requires it. Requires a migration and backfill only if adopted.
+
+DB-015
+Severity: LOW
+Where: public.patients.phone; migration 002,
+       002_patients_and_encounters.sql:3-19
+What is wrong: phone is text, which is appropriate for telephone values, but
+the database has no canonical format or non-empty validation beyond NOT NULL.
+Why it matters: Direct API or administrative writes can persist malformed
+contact details even if the registration form validates them.
+Evidence: The column is TEXT NOT NULL with no phone-format check.
+Suggested fix: Keep text storage, normalize to an agreed format, and enforce
+server-side validation in a trusted RPC or constraint. Requires a migration
+only if a database constraint is selected.

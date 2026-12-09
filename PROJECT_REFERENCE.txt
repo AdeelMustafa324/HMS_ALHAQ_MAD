@@ -135,7 +135,7 @@ supabase/:
   all_migrations.sql        Combined 001-006 schema for a fresh project.
   README_SQL_EDITOR.md      Fresh-project SQL Editor procedure and warnings.
   config.toml               Edge Function settings; all five set verify_jwt=false.
-  migrations/                Ordered source migrations 001 through 009.
+  migrations/                Ordered source migrations 001 through 020.
   functions/                 create, reset, status, delete and own-password APIs.
     _shared/admin_auth.ts    CORS, admin authorization and request validation.
   .temp/                     Supabase CLI local metadata; not application source.
@@ -144,7 +144,8 @@ scripts/:
   bootstrap_admin.mjs        One-time Auth admin and staff_profiles bootstrap.
 
 test/:
-  widget_test.dart           Tests first-login password-change gating.
+  Four focused widget/workflow tests for authentication, clinical workflows,
+  ward setup, and Admin layout.
 
 Detailed file purposes:
  lib/admin/admin_module.dart     Admin entry and record definitions.
@@ -216,6 +217,14 @@ Detailed file purposes:
  supabase/migrations/007_consultant_encounter_isolation.sql Consultant isolation.
  supabase/migrations/008_laboratory_queue_results.sql Lab result security/RPC.
  supabase/migrations/009_doctor_account_linking.sql Doctor account linking.
+ supabase/migrations/010_clinical_staff_accounts.sql Clinical staff assignments.
+ supabase/migrations/011_clinical_care_workflows.sql Nursing and prescriber workflows.
+ supabase/migrations/012_doctor_records_and_weekly_shifts.sql Private registry and shifts.
+ supabase/migrations/013_ward_capacity_setup.sql Ward setup and bed-stay billing.
+ supabase/migrations/014_nurse_bed_ranges_and_head_nurse_ward.sql Assignment scopes.
+ supabase/migrations/015_patient_identity_and_admissions.sql Identity and visit history.
+ supabase/migrations/016_atomic_patient_registration.sql Registration and bed reservation.
+ supabase/migrations/017_lab_writes_and_clinical_audit.sql Lab writes and clinical auditing.
  supabase/functions/_shared/admin_auth.ts Shared Edge Function authorization.
  supabase/functions/create-staff/index.ts Staff creation endpoint.
  supabase/functions/reset-password/index.ts Password reset endpoint.
@@ -236,7 +245,7 @@ Variables (names only):
   SUPABASE_URL:
     Read by lib/core/supabase_config.dart as a compile-time dart-define.
     Also read from the process environment by scripts/bootstrap_admin.mjs.
-  SUPABASE_KEY:
+  SUPABASE_PUBLISHABLE_KEY:
     Read by lib/core/supabase_config.dart as a compile-time dart-define.
     It is the publishable/anon client key and is safe for the Flutter app when
     protected by database RLS. No value is included here.
@@ -244,8 +253,8 @@ Variables (names only):
     Read by scripts/bootstrap_admin.mjs only. Owner-only service credential.
   HMS_SUPABASE_SECRET_KEY:
     Read by Edge Functions from Deno.env. Owner-only service credential.
-  HMS_BOOTSTRAP_ADMIN_PASSWORD:
-    Read by scripts/bootstrap_admin.mjs only. Do not record its value here.
+  Bootstrap password:
+    Entered through the hidden interactive prompt in scripts/bootstrap_admin.mjs.
 
 Passing configuration:
   run_web.ps1 is not present in this checkout; its implementation is UNKNOWN.
@@ -270,7 +279,10 @@ Roles:
   admin       Administrator workspace and full administrative access.
   receptionist Reception and shared operational patient access.
   consultant  Doctor clinical workspace limited to assigned encounters.
-  lab         Laboratory queue and assigned laboratory result work.
+  lab         Shared non-cancelled laboratory queue; result actors are recorded.
+  nurse       Assignment-scoped inpatient charting and medication outcomes.
+  head_nurse  Nurse supervision and clinical requests; cannot approve requests.
+  medical_officer Assigned clinical request review with a linked active doctor.
 
 Forced password change:
   New and reset accounts have must_change_password=true. The app blocks the
@@ -282,7 +294,8 @@ Staff lifecycle:
   reset-password changes Auth password and sets must_change_password=true.
   set-staff-status changes profile status and Auth ban state; administrators call.
   delete-staff unlinks linked doctor profiles, then deletes the Auth user; admins
-  call it and cannot delete themselves.
+  call it and cannot delete themselves. Historical foreign keys can prevent
+  deletion; account-history retention semantics remain pending migration 015.
   change-own-password is callable by the authenticated active staff member only.
 
 Doctor link:
@@ -301,7 +314,8 @@ name type and important constraints.
 001_core_identity.sql
   roles: id uuid PK; name text NOT NULL UNIQUE; display_name text NOT NULL;
     created_at/updated_at timestamptz NOT NULL DEFAULT now(); name is one of
-    admin, receptionist, consultant, lab.
+    admin, receptionist, consultant, lab, nurse, head_nurse, medical_officer
+    after migration 010 (the base migration seeds the first four).
   departments: id uuid PK; name text NOT NULL UNIQUE; description text;
     status text NOT NULL DEFAULT active CHECK active/disabled; timestamps.
   staff_profiles: id uuid PK FK auth.users CASCADE; username text NOT NULL UNIQUE
@@ -474,21 +488,22 @@ Policy summary by table:
     perform account mutations with server credentials.
   doctors: active staff select; admins all.
   patients: admin/receptionist/assigned consultant select; receptionist/admin
-    insert/update; admin delete. Lab staff see only patients tied to lab orders.
+    insert/update; admin delete. Lab staff read patients linked to lab orders.
   encounters: admin/receptionist/own receptionist/assigned consultant select and
-    update; receptionist/admin insert; admin delete. Lab staff see assigned orders.
+    update; receptionist/admin insert; admin delete. Lab staff see non-cancelled
+    orders across the shared queue.
   triage_vitals: admin/receptionist/assigned consultant read/update; authorized
     staff insert; admin delete.
   consultation_notes, prescriptions, prescription_items: admin and assigned
     consultant only; consultant writes require current doctor ownership.
   lab_tests and parameters: active staff read; admin all.
-  lab_orders: admin, receptionist, assigned lab staff and assigned consultant
-    read; consultant inserts/updates own orders; lab updates assigned orders;
-    admin deletes.
-  lab_results: admin, assigned lab staff and assigned consultant read; lab manages;
-    admin all.
-  critical_alerts: authorized clinical readers; lab creates; lab/assigned
-    consultant acknowledges; admin deletes.
+  lab_orders: admin, receptionist, any Lab-role user and assigned consultant
+    read. Consultants insert/update own orders. The Lab result RPC completes
+    open orders. Admins can delete orders.
+  lab_results: Admin, Lab staff and assigned consultants read. Active Lab
+    staff submit through save_lab_order_results. Admins retain table management.
+  critical_alerts: The result RPC creates critical alerts. Lab staff and
+    assigned consultants acknowledge through acknowledge_critical_alert.
   wards, rooms, beds: active staff read; admin all.
   admissions: admin/receptionist/assigned consultant read; receptionist writes;
     admin deletes.
@@ -509,7 +524,7 @@ Policy summary by table:
     same authorized roles manage.
   generated_documents: admin/receptionist/assigned consultant read; active
     authorized creator insert; admin update/delete.
-  print_logs: admin read/manage; active staff insert their own print log.
+  print_logs: Admin read/manage, active staff insert own events, active Receptionist read own.
   audit_logs: admin read only through policy.
   consultant_encounter_decisions/documents: assigned consultant and admin manage.
 
@@ -520,8 +535,8 @@ Role-by-table access matrix:
   Triage                              CRUD   CRU           assigned RU assigned R
   Consultation/prescriptions          CRUD   -             own CRUD    -
   Laboratory catalogue                CRUD   R             R           R
-  Lab orders                          CRUD   R             own CRU    assigned RU
-  Lab results/alerts                  CRUD   R             own R       assigned CRUD
+  Lab orders                          CRUD   R             own CRU    shared R, result RPC
+  Lab results/alerts                  CRUD   -             own R/ack  shared R, result/ack RPC
   Wards/rooms/beds                    CRUD   R             R           R
   Admissions                          CRUD   CRU           assigned R  -
   Billing/claims                      CRUD   CRU           assigned R  -
@@ -529,11 +544,17 @@ Role-by-table access matrix:
   Audit logs                          R      -             -           -
   C=insert/create, R=select, U=update, D=delete; "-" means no policy.
 
+  Migrations 010-014 add Nurse, Head Nurse and Medical Officer roles, clinical
+  staff assignments and assignment-scoped nursing workflows. Their policies and
+  function-mediated writes are defined in those migrations and are not represented
+  by the four-core-role matrix above.
+
 Receptionists share data because their select policies use the receptionist
 role, not receptionist_id. A consultant is restricted through
 is_assigned_consultant/current_doctor_id and therefore sees only encounters whose
-doctor_id is their linked doctor. The Lab role is narrowed to assigned or
-unassigned lab orders and their related patient/encounter data.
+doctor_id is their linked doctor. Migration 008 intentionally provides Lab staff
+a shared queue. Migration 017 limits Lab-role writes to open-order result
+submission and attributed alert acknowledgement.
 
 8. MODULES
 ==========
@@ -565,6 +586,8 @@ Receptionist:
     invoices, payments, insurance_claims, claim_documents, generated_documents
     and print_logs, depending on the view.
   Realtime: token queue watches encounters; bed allocation watches beds.
+  Reception uses register_patient_encounter for atomic OPD and inpatient registration.
+  Inpatients require a selected bed. Identity Lookup accepts a CNIC, B-Form or MR.
   Status: partly; repository is live but many screen paths remain sample/preview.
 
 Consultant:
@@ -754,11 +777,16 @@ Migration order:
   007_consultant_encounter_isolation.sql Consultant ownership and clinical RPCs.
   008_laboratory_queue_results.sql      Lab RLS and validated result RPC.
   009_doctor_account_linking.sql        Doctor account link enforcement.
+  010–014                               Clinical accounts, care, shifts and wards.
+  015_patient_identity_and_admissions.sql Patient identifiers and protected visit history.
+  016_atomic_patient_registration.sql  Patient, encounter and bed reservation transaction.
+  017_lab_writes_and_clinical_audit.sql Shared Lab results, alerts and audit coverage.
 
 Apply to a fresh project:
   1. Create a disposable Supabase project and open SQL Editor.
   2. Run all_migrations.sql once; it contains the base 001-006 sections.
-  3. Run migrations 007, 008 and 009 once, in order.
+  3. Run migrations 007 through 020 once, in order, following supabase/README_SQL_EDITOR.md.
+     Review guide/11_DIAGNOSTIC_SQL.txt on the test project before applying audit fixes.
   4. Review SQL errors and verify RLS with an authenticated test client, not SQL
      Editor, because SQL Editor runs with owner privileges.
   5. Deploy all five Edge Functions and set the server secret environment.
@@ -995,11 +1023,12 @@ Suggested Flutter structure:
   New screens need loading, empty, retry, validation and confirmation states.
 
 Implementation status of this addendum:
-  The supplied nursing roles, nursing tables, nursing RLS, Edge Functions,
-  repositories, screens and role routing are not present in the inspected
-  repository as of this generation. They remain TODO requirements, not claims
-  of completed functionality. The existing database has no verified nursing
-  assignment or nursing-record migration.
+  Nurse, Head Nurse and Medical Officer roles, assignments, RLS, database
+  functions and app routing are present in migrations 010-014 and the shared
+  clinical workspace under lib/core/. Bed/ward transfer, structured handover,
+  rounds, and clinician messaging are not implemented and remain scheduled after
+  the Nurse and Medical Officer feature list is finalized. Deployed state is
+  unverified until the test-project diagnostics and role tests are completed.
 
 PHONE COMPATIBILITY ADDENDUM
 ============================

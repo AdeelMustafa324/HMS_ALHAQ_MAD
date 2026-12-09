@@ -1,0 +1,110 @@
+SECURITY AND ROW-LEVEL SECURITY
+===============================
+This is the migration-derived policy assessment, not live verification.
+HTTP 401 prevented a role-authenticated REST test. Check deployed catalog and
+policies with 11_DIAGNOSTIC_SQL.txt.
+
+SECURITY FINDINGS
+-----------------
+SEC-001
+Severity: HIGH
+Where: public.lab_orders, lab_results, critical_alerts; migration 008,
+       008_laboratory_queue_results.sql:1-38, 41-99, 166-206, 298-306
+What is wrong: Final Lab-role policies and the result RPC do not restrict writes
+to assigned_lab_staff_id. Any active Lab-role account can work across the
+non-cancelled queue.
+Why it matters: Lab users can alter results or orders outside their assigned
+workload, weakening accountability and least privilege.
+Evidence: Migration 008 replaces earlier assignment-sensitive checks from 003;
+the final helper checks role/order state but not the assigned staff ID.
+Suggested fix: Enforce assignment at table policy/RPC level, or explicitly
+approve a shared Lab queue and record the actor for every change. Migration
+required if access is to become assignment-scoped.
+
+SEC-002
+Severity: MEDIUM
+Where: scripts/bootstrap_admin.mjs:5-9, 23-24; README.md:32-46
+What is wrong: Bootstrap accepts and documents a fixed shared initial admin
+credential. Forced password change mitigates but does not remove its exposure
+window or the risk of reuse.
+Why it matters: Anyone who obtains the shared value during bootstrap can try
+the initial administrator account.
+Evidence: Script rejects values other than the documented fixed value; README
+repeats the initial login procedure.
+Suggested fix: Require a unique one-time secret from a secure environment,
+remove it after bootstrap, and avoid documenting a usable initial credential.
+No database migration is needed.
+
+SEC-003
+Severity: LOW
+Where: supabase/functions/create-staff/index.ts:21;
+       reset-password/index.ts:12; change-own-password/index.ts:39
+What is wrong: Account creation accepts a shorter minimum password than reset
+and self-change.
+Why it matters: Newly created accounts can start with weaker credentials than
+the later password policy.
+Evidence: The three Edge Functions apply different minimum-length checks.
+Suggested fix: Align all handlers with one documented Auth password policy.
+No database migration is needed.
+
+ROLE-BY-TABLE MATRIX
+--------------------
+Legend: A=Admin, R=Receptionist, C=Consultant, L=Lab, N=Nurse,
+H=Head Nurse, M=Medical Officer. R means read; W means write; Own/Assigned
+means the policy additionally scopes rows. "Function" means writes go through
+role-checked RPCs. A dash means no policy for that role in migrations 001-014.
+
+Table(s)                                A       R       C       L       N/H/M
+roles, departments, doctors             R/W     Active R Active R Active R Active R
+staff_profiles                          R/U     Own R    Own R    Own R    Own R; H: team
+patients                                R/W     R/W      Assigned R Order R -
+encounters                              R/W     R/W      Assigned R/U Order R -
+triage_vitals                           R/W     R/W      Assigned R/W - -
+consultation_notes, prescriptions, items R/W   -        Assigned R/W - -
+lab_tests, lab_test_parameters          R/W     Active R Active R Active R Active R
+lab_orders                              R/W     R        Assigned R/W all* -
+lab_results, critical_alerts            R/W     -        Assigned R R/W all* -
+wards, rooms, beds                      R/W     Active R Active R Active R Active R
+admissions                              R/W     R/W      Assigned R - -
+insurance providers/plans/doc rules/fees R/W    Active R Active R Active R Active R
+invoices                                R/W     R/W      Assigned R - -
+invoice_items                           R/W     Invoice R/W Invoice R - -
+payments                                R/W     R/insert Assigned R - -
+insurance_claims, claim_documents       R/W     R/W      Assigned R - -
+procedure checklists/items              R/W     Active R Active R Active R Active R
+procedure cases/checklist items         R/W     R/W      Assigned R/W - -
+generated_documents                     R/W     R/own add Assigned R/own add - -
+print_logs                              R/W     Own insert Own insert Own insert Own insert
+audit_logs                              R only  -        -        -        -
+consultant decisions/documents          R/W     -        Assigned R/W - -
+clinical_staff_assignments              R/W     -        -        -        Own R; H team
+doctor_registry_private                 R/W     -        -        -        -
+clinical_staff_shifts                   R       -        -        -        Own R
+nursing records                         R       -        Assigned R -        Assigned R*
+
+Nursing records include vitals, notes, fluids, medication administrations, and
+clinical order requests. Admin has read-only table policies; clinical writes
+use role-checked functions. Head Nurse reads supervised Nurse assignments.
+
+* Lab policies in migration 008 permit Lab-role reads/writes across the
+non-cancelled queue, not only assigned lab staff (SEC-001). "Assigned R" means
+encounter/doctor or inpatient-assignment scope as appropriate. For clinical
+records, N/H/M read within assignment; writes use functions (see above).
+
+POLICY AND FUNCTION REVIEW
+--------------------------
+- The three summary views in migration 006 explicitly use security_invoker,
+  require is_admin(), and grant SELECT only to authenticated. No view RLS bypass
+  is evidenced: migration 006:301-365.
+- No explicit function EXECUTE grant to anon was found in migrations. Explicit
+  grants cited target authenticated; effective deployed grants remain UNVERIFIED.
+- config.toml sets verify_jwt=false for five functions. Shared admin handlers
+  perform bearer-token and active-admin checks; the own-password function checks
+  the active caller. Evidence: functions/_shared/admin_auth.ts:22-68 and the
+  five files under supabase/functions/.
+- SECURITY DEFINER functions use an empty search_path in reviewed migrations.
+  Trigger functions in migrations 004 and 014 have no explicit revoke shown
+  alongside their definitions. They return trigger and are not evidenced as
+  externally callable RPCs; verify deployed ACLs with the diagnostic SQL.
+- Print Log role mismatch and bed-management mismatch are detailed once as
+  MISM-001 and MISM-002 in 07_CODE_VS_DB_MISMATCHES.txt.

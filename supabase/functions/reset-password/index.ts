@@ -3,15 +3,13 @@ import {
   handleRequest,
   jsonResponse,
   requiredString,
+  requiredPassword,
 } from "../_shared/admin_auth.ts";
 
 Deno.serve((request) =>
   handleRequest(request, async ({ adminClient }, body) => {
     const staffId = requiredString(body, "staff_id", 64);
-    const password = requiredString(body, "password", 256);
-    if (password.length < 8) {
-      return jsonResponse(400, { error: "Password must contain at least 8 characters." });
-    }
+    const password = requiredPassword(body);
 
     const { error: updateError } = await adminClient.auth.admin.updateUserById(staffId, {
       password,

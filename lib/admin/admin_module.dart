@@ -92,11 +92,7 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
           referenceTable: 'wards',
           referenceLabelColumn: 'name',
         ),
-        AdminRecordField(
-          name: 'wing',
-          label: 'Wing / area',
-          required: false,
-        ),
+        AdminRecordField(name: 'wing', label: 'Wing / area', required: false),
         AdminRecordField(
           name: 'daily_rate',
           label: 'Daily fee per bed (Rs.)',
@@ -179,12 +175,71 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
       fields: [
         AdminRecordField(name: 'code', label: 'Test code'),
         AdminRecordField(name: 'name', label: 'Investigation'),
+        AdminRecordField(
+          name: 'fee_schedule_id',
+          label: 'Fee schedule',
+          required: false,
+          referenceTable: 'fee_schedules',
+          referenceLabelColumn: 'service_name',
+        ),
         AdminRecordField(name: 'specimen', label: 'Specimen', required: false),
         AdminRecordField(
           name: 'status',
           label: 'Status',
           initialValue: 'active',
           options: ['active', 'inactive'],
+        ),
+      ],
+    ),
+    AdminRoutes.labParameters: AdminRecordDefinition(
+      title: 'Lab Parameters',
+      description: 'Enter the units and ranges approved for this test. Pending ranges do not generate flags.',
+      table: 'lab_test_parameters',
+      orderBy: 'name',
+      columns: {
+        'name': 'Parameter',
+        'unit': 'Unit',
+        'reference_low': 'Reference low',
+        'reference_high': 'Reference high',
+        'clinical_verification_required': 'Review pending',
+      },
+      fields: [
+        AdminRecordField(
+          name: 'lab_test_id',
+          label: 'Test',
+          referenceTable: 'lab_tests',
+        ),
+        AdminRecordField(name: 'name', label: 'Parameter name'),
+        AdminRecordField(name: 'unit', label: 'Unit', required: false),
+        AdminRecordField(
+          name: 'reference_low',
+          label: 'Reference low',
+          numeric: true,
+          required: false,
+        ),
+        AdminRecordField(
+          name: 'reference_high',
+          label: 'Reference high',
+          numeric: true,
+          required: false,
+        ),
+        AdminRecordField(
+          name: 'critical_low',
+          label: 'Critical low',
+          numeric: true,
+          required: false,
+        ),
+        AdminRecordField(
+          name: 'critical_high',
+          label: 'Critical high',
+          numeric: true,
+          required: false,
+        ),
+        AdminRecordField(
+          name: 'clinical_verification_required',
+          label: 'Clinical verification still required?',
+          initialValue: 'true',
+          options: ['true', 'false'],
         ),
       ],
     ),
@@ -240,6 +295,13 @@ class _AdminModuleShowcaseState extends State<AdminModuleShowcase> {
       fields: [
         AdminRecordField(name: 'code', label: 'Checklist code'),
         AdminRecordField(name: 'procedure_name', label: 'Procedure name'),
+        AdminRecordField(
+          name: 'fee_schedule_id',
+          label: 'Fee schedule',
+          required: false,
+          referenceTable: 'fee_schedules',
+          referenceLabelColumn: 'service_name',
+        ),
         AdminRecordField(
           name: 'status',
           label: 'Status',

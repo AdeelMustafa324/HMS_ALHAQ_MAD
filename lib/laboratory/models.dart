@@ -9,31 +9,31 @@ extension FlagX on Flag {
   bool get isCritical => this == Flag.criticalLow || this == Flag.criticalHigh;
 
   String get label => switch (this) {
-        Flag.unverified => 'No reference range set',
-        Flag.normal => 'Normal Range',
-        Flag.low => 'ABNORMAL / LOW VALUE',
-        Flag.high => 'ABNORMAL / HIGH VALUE',
-        Flag.criticalLow => 'CRITICAL / LOW VALUE',
-        Flag.criticalHigh => 'CRITICAL / HIGH VALUE',
-      };
+    Flag.unverified => 'No reference range set',
+    Flag.normal => 'Normal Range',
+    Flag.low => 'ABNORMAL / LOW VALUE',
+    Flag.high => 'ABNORMAL / HIGH VALUE',
+    Flag.criticalLow => 'CRITICAL / LOW VALUE',
+    Flag.criticalHigh => 'CRITICAL / HIGH VALUE',
+  };
 
   String get pdfLabel => switch (this) {
-        Flag.unverified => 'Unverified',
-        Flag.normal => 'Normal',
-        Flag.low => 'LOW',
-        Flag.high => 'HIGH',
-        Flag.criticalLow => 'CRITICAL LOW',
-        Flag.criticalHigh => 'CRITICAL HIGH',
-      };
+    Flag.unverified => 'Unverified',
+    Flag.normal => 'Normal',
+    Flag.low => 'LOW',
+    Flag.high => 'HIGH',
+    Flag.criticalLow => 'CRITICAL LOW',
+    Flag.criticalHigh => 'CRITICAL HIGH',
+  };
 
   static Flag? parse(String? value) => switch (value) {
-        'normal' => Flag.normal,
-        'low' => Flag.low,
-        'high' => Flag.high,
-        'critical_low' => Flag.criticalLow,
-        'critical_high' => Flag.criticalHigh,
-        _ => null,
-      };
+    'normal' => Flag.normal,
+    'low' => Flag.low,
+    'high' => Flag.high,
+    'critical_low' => Flag.criticalLow,
+    'critical_high' => Flag.criticalHigh,
+    _ => null,
+  };
 }
 
 String fmtNum(double value) => value == value.truncateToDouble()
@@ -88,15 +88,20 @@ class ParamDef {
     return null;
   }
 
-  factory ParamDef.fromJson(Map<String, dynamic> json) => ParamDef(
-        id: json['id'] as String?,
-        name: json['name'] as String? ?? '',
-        unit: json['unit'] as String? ?? '',
-        low: (json['reference_low'] as num?)?.toDouble(),
-        high: (json['reference_high'] as num?)?.toDouble(),
-        critLow: (json['critical_low'] as num?)?.toDouble(),
-        critHigh: (json['critical_high'] as num?)?.toDouble(),
-      );
+  factory ParamDef.fromJson(Map<String, dynamic> json) {
+    final approved = json['clinical_verification_required'] == false;
+    double? threshold(String key) =>
+        approved ? (json[key] as num?)?.toDouble() : null;
+    return ParamDef(
+      id: json['id'] as String?,
+      name: json['name'] as String? ?? '',
+      unit: json['unit'] as String? ?? '',
+      low: threshold('reference_low'),
+      high: threshold('reference_high'),
+      critLow: threshold('critical_low'),
+      critHigh: threshold('critical_high'),
+    );
+  }
 }
 
 class LabResult {
@@ -117,12 +122,14 @@ class LabResult {
   final String observations;
 
   factory LabResult.fromJson(Map<String, dynamic> json) {
-    final parameter = _firstMap(json['lab_test_parameters']);
+    final parameter = _firstMap(json['reference_snapshot']);
     return LabResult(
       parameterName: json['parameter_name'] as String? ?? '',
       value: json['result_value'] as String? ?? '',
       unit: parameter?['unit'] as String? ?? '',
-      range: parameter == null ? null : ParamDef.fromJson(parameter).range,
+      range: parameter == null
+          ? 'Historical range unavailable'
+          : ParamDef.fromJson(parameter).range,
       flag: FlagX.parse(json['flag'] as String?),
       observations: json['observations'] as String? ?? '',
     );
@@ -160,7 +167,8 @@ class LabOrder {
   final List<LabResult> results;
   final String observations;
 
-  bool get hasCriticalResult => results.any((result) => result.flag?.isCritical == true);
+  bool get hasCriticalResult =>
+      results.any((result) => result.flag?.isCritical == true);
 
   factory LabOrder.fromJson(Map<String, dynamic> json) {
     final test = _firstMap(json['lab_tests']) ?? const <String, dynamic>{};
@@ -168,8 +176,7 @@ class LabOrder {
         _firstMap(json['encounters']) ?? const <String, dynamic>{};
     final patient =
         _firstMap(encounter['patients']) ?? const <String, dynamic>{};
-    final doctor =
-        _firstMap(encounter['doctors']) ?? const <String, dynamic>{};
+    final doctor = _firstMap(encounter['doctors']) ?? const <String, dynamic>{};
     final rawParams = test['lab_test_parameters'] as List? ?? const [];
     final params = rawParams
         .whereType<Map>()
@@ -188,7 +195,8 @@ class LabOrder {
     return LabOrder(
       id: json['id'] as String,
       patientName: patient['full_name'] as String? ?? 'Patient',
-      patientId: patient['medical_record_number'] as String? ??
+      patientId:
+          patient['medical_record_number'] as String? ??
           encounter['patient_id']?.toString() ??
           '',
       testName: test['name'] as String? ?? 'Investigation',
@@ -201,8 +209,7 @@ class LabOrder {
       params: params,
       results: rawResults
           .whereType<Map>()
-          .map((row) =>
-              LabResult.fromJson(Map<String, dynamic>.from(row)))
+          .map((row) => LabResult.fromJson(Map<String, dynamic>.from(row)))
           .toList(),
       observations: rawResults
           .whereType<Map>()

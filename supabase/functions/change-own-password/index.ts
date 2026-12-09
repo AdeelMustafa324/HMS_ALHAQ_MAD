@@ -36,7 +36,7 @@ Deno.serve(async (request: Request) => {
     return respond(400, { error: "A valid JSON body is required." });
   }
   const password = body.password;
-  if (typeof password !== "string" || password.length < 8 || password.length > 128) {
+  if (typeof password !== "string" || password.length < 8 || password.length > 128 || password.trim().length === 0) {
     return respond(400, { error: "Password must be 8 to 128 characters." });
   }
 

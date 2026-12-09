@@ -302,6 +302,13 @@ class StatCard extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    elevation: 0,
+    color: AppColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppSpacing.radius),
+      side: const BorderSide(color: AppColors.border),
+    ),
     child: Padding(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
@@ -317,7 +324,7 @@ class StatCard extends StatelessWidget {
           Text(subtitle, style: AppTextStyles.caption),
           const SizedBox(height: AppSpacing.md),
           Text(value, style: AppTextStyles.heading),
-          Text(footer, style: AppTextStyles.caption),
+          if (footer.isNotEmpty) Text(footer, style: AppTextStyles.caption),
         ],
       ),
     ),

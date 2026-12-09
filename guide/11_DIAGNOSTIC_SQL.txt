@@ -1,0 +1,257 @@
+READ-ONLY SUPABASE SQL EDITOR DIAGNOSTICS
+=========================================
+Run in SQL Editor with a read-only review mindset. These statements are SELECT
+queries only. They do not change schema or data. No migration is included.
+If an object is absent, that itself is evidence of migration drift.
+
+1. PUBLIC TABLES AND RLS ENABLEMENT
+-----------------------------------
+SELECT n.nspname AS schema_name,
+       c.relname AS table_name,
+       c.relrowsecurity AS rls_enabled,
+       c.relforcerowsecurity AS rls_forced
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+  AND c.relkind IN ('r', 'p')
+ORDER BY c.relname;
+
+2. TABLE COLUMNS, TYPES, NULLS, AND DEFAULTS
+--------------------------------------------
+SELECT table_name, ordinal_position, column_name, data_type,
+       udt_name, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = 'public'
+ORDER BY table_name, ordinal_position;
+
+3. ALL POLICIES BY TABLE AND COMMAND
+------------------------------------
+SELECT schemaname, tablename, policyname, permissive, roles, cmd,
+       qual, with_check
+FROM pg_policies
+WHERE schemaname = 'public'
+ORDER BY tablename, policyname;
+
+4. FOREIGN KEYS AND DELETE RULES
+--------------------------------
+SELECT tc.table_name, tc.constraint_name, kcu.column_name,
+       ccu.table_name AS referenced_table,
+       ccu.column_name AS referenced_column,
+       rc.delete_rule, tc.is_deferrable, tc.initially_deferred
+FROM information_schema.table_constraints tc
+JOIN information_schema.key_column_usage kcu
+  ON kcu.constraint_catalog = tc.constraint_catalog
+ AND kcu.constraint_schema = tc.constraint_schema
+ AND kcu.constraint_name = tc.constraint_name
+ AND kcu.table_name = tc.table_name
+JOIN information_schema.constraint_column_usage ccu
+  ON ccu.constraint_catalog = tc.constraint_catalog
+ AND ccu.constraint_schema = tc.constraint_schema
+ AND ccu.constraint_name = tc.constraint_name
+JOIN information_schema.referential_constraints rc
+  ON rc.constraint_catalog = tc.constraint_catalog
+ AND rc.constraint_schema = tc.constraint_schema
+ AND rc.constraint_name = tc.constraint_name
+WHERE tc.constraint_schema = 'public'
+  AND tc.constraint_type = 'FOREIGN KEY'
+ORDER BY tc.table_name, tc.constraint_name;
+
+5. ID-LIKE COLUMNS WITHOUT A DECLARED FOREIGN KEY
+-------------------------------------------------
+SELECT c.table_name, c.column_name, c.data_type
+FROM information_schema.columns c
+WHERE c.table_schema = 'public'
+  AND c.column_name <> 'id'
+  AND c.column_name ~ '(_id|_by)$'
+  AND NOT EXISTS (
+    SELECT 1
+    FROM information_schema.key_column_usage k
+    JOIN information_schema.table_constraints t
+      ON t.constraint_catalog = k.constraint_catalog
+     AND t.constraint_schema = k.constraint_schema
+     AND t.constraint_name = k.constraint_name
+     AND t.table_name = k.table_name
+    WHERE k.table_schema = c.table_schema
+      AND k.table_name = c.table_name
+      AND k.column_name = c.column_name
+      AND t.constraint_type = 'FOREIGN KEY'
+  )
+ORDER BY c.table_name, c.column_name;
+
+6. CONSTRAINTS, INCLUDING CHECKS AND UNIQUE KEYS
+-------------------------------------------------
+SELECT tc.table_name, tc.constraint_name, tc.constraint_type,
+       cc.check_clause, kcu.column_name
+FROM information_schema.table_constraints tc
+LEFT JOIN information_schema.check_constraints cc
+  ON cc.constraint_catalog = tc.constraint_catalog
+ AND cc.constraint_schema = tc.constraint_schema
+ AND cc.constraint_name = tc.constraint_name
+LEFT JOIN information_schema.key_column_usage kcu
+  ON kcu.constraint_catalog = tc.constraint_catalog
+ AND kcu.constraint_schema = tc.constraint_schema
+ AND kcu.constraint_name = tc.constraint_name
+ AND kcu.table_name = tc.table_name
+WHERE tc.constraint_schema = 'public'
+ORDER BY tc.table_name, tc.constraint_name, kcu.ordinal_position;
+
+7. INDEX DEFINITIONS
+--------------------
+SELECT tablename, indexname, indexdef
+FROM pg_indexes
+WHERE schemaname = 'public'
+ORDER BY tablename, indexname;
+
+8. LIVE ROW COUNTS BY TABLE
+---------------------------
+This uses query_to_xml to count each existing public table without returning
+patient row contents. It can be slow on large production tables.
+SELECT s.relname AS table_name,
+       (xpath('/table/row/n/text()',
+         query_to_xml(format('SELECT count(*) AS n FROM %I.%I',
+                             s.schemaname, s.relname),
+                      false, false, '')))[1]::text::bigint AS row_count
+FROM pg_stat_user_tables s
+WHERE s.schemaname = 'public'
+ORDER BY s.relname;
+
+9. DUPLICATE IDENTIFIER CHECKS
+------------------------------
+Patient IDs that differ only by punctuation/spacing:
+SELECT regexp_replace(upper(btrim(national_id)), '[^A-Z0-9]', '', 'g')
+         AS canonical_id,
+       count(*) AS row_count
+FROM public.patients
+WHERE nullif(btrim(national_id), '') IS NOT NULL
+GROUP BY canonical_id
+HAVING count(*) > 1
+ORDER BY row_count DESC;
+
+Exact duplicate medical record numbers:
+SELECT medical_record_number, count(*) AS row_count
+FROM public.patients
+GROUP BY medical_record_number
+HAVING count(*) > 1;
+
+Doctor CNIC values that differ only by punctuation/spacing:
+SELECT regexp_replace(upper(btrim(cnic)), '[^A-Z0-9]', '', 'g')
+         AS canonical_cnic,
+       count(*) AS row_count
+FROM public.doctor_registry_private
+WHERE nullif(btrim(cnic), '') IS NOT NULL
+GROUP BY canonical_cnic
+HAVING count(*) > 1;
+
+Case/space-normalized usernames:
+SELECT lower(btrim(username)) AS canonical_username, count(*) AS row_count
+FROM public.staff_profiles
+GROUP BY canonical_username
+HAVING count(*) > 1;
+
+Duplicate invoice numbers:
+SELECT invoice_number, count(*) AS row_count
+FROM public.invoices
+GROUP BY invoice_number
+HAVING count(*) > 1;
+
+Duplicate insurance claim numbers:
+SELECT claim_number, count(*) AS row_count
+FROM public.insurance_claims
+GROUP BY claim_number
+HAVING count(*) > 1;
+
+Duplicate token values per hospital-local encounter date:
+SELECT (started_at AT TIME ZONE 'Asia/Karachi')::date AS token_date,
+       token_number, count(*) AS row_count
+FROM public.encounters
+WHERE token_number IS NOT NULL
+GROUP BY token_date, token_number
+HAVING count(*) > 1;
+
+10. ORPHANS, ADMISSION CONSISTENCY, AND BED COLLISIONS
+------------------------------------------------------
+Admission whose patient differs from its encounter:
+SELECT a.id AS admission_id, a.patient_id AS admission_patient_id,
+       e.patient_id AS encounter_patient_id, a.encounter_id
+FROM public.admissions a
+JOIN public.encounters e ON e.id = a.encounter_id
+WHERE a.patient_id <> e.patient_id;
+
+More than one active admission for a bed:
+SELECT bed_id, count(*) AS active_admissions
+FROM public.admissions
+WHERE status = 'admitted'
+GROUP BY bed_id
+HAVING count(*) > 1;
+
+Lab result parameter that belongs to a different test than its order:
+SELECT r.id AS result_id, r.lab_order_id, r.lab_test_parameter_id,
+       o.lab_test_id AS ordered_test_id, p.lab_test_id AS parameter_test_id
+FROM public.lab_results r
+JOIN public.lab_orders o ON o.id = r.lab_order_id
+JOIN public.lab_test_parameters p ON p.id = r.lab_test_parameter_id
+WHERE r.lab_test_parameter_id IS NOT NULL
+  AND p.lab_test_id <> o.lab_test_id;
+
+11. STATUS/TIMESTAMP CONSISTENCY
+--------------------------------
+Admissions with discharge before admission:
+SELECT id, admitted_at, discharged_at, status
+FROM public.admissions
+WHERE discharged_at IS NOT NULL
+  AND discharged_at < admitted_at;
+
+Completed lab orders missing completion time:
+SELECT id, status, ordered_at, completed_at
+FROM public.lab_orders
+WHERE status = 'completed' AND completed_at IS NULL;
+
+Invoice totals that do not equal subtotal less discount:
+SELECT id, subtotal, discount, total
+FROM public.invoices
+WHERE total <> subtotal - discount;
+
+Completed payments that exceed the invoice total:
+SELECT i.id AS invoice_id, i.total,
+       sum(p.amount) AS completed_payment_total
+FROM public.invoices i
+JOIN public.payments p ON p.invoice_id = i.id
+WHERE p.status = 'completed'
+GROUP BY i.id, i.total
+HAVING sum(p.amount) > i.total;
+
+12. FUNCTION SECURITY AND EXECUTE GRANTS
+----------------------------------------
+SELECT n.nspname AS schema_name, p.proname AS function_name,
+       p.prosecdef AS security_definer,
+       pg_get_userbyid(p.proowner) AS owner,
+       has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_can_execute,
+       has_function_privilege('authenticated', p.oid, 'EXECUTE')
+         AS authenticated_can_execute
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+ORDER BY p.proname;
+
+13. VIEWS AND STORAGE POLICIES
+------------------------------
+SELECT schemaname, viewname, definition
+FROM pg_views
+WHERE schemaname = 'public'
+ORDER BY viewname;
+
+SELECT schemaname, tablename, policyname, roles, cmd, qual, with_check
+FROM pg_policies
+WHERE schemaname = 'storage'
+ORDER BY tablename, policyname;
+
+14. TRIGGERS
+------------
+SELECT event_object_table AS table_name, trigger_name, event_manipulation,
+       action_timing, action_statement
+FROM information_schema.triggers
+WHERE trigger_schema = 'public'
+ORDER BY event_object_table, trigger_name, event_manipulation;
+
+Review diagnostics before proposing fixes. SQL Editor privileges can bypass
+RLS; these queries inspect catalog definitions and do not simulate app roles.

@@ -7,12 +7,18 @@ import 'repository_base.dart';
 final class LaboratoryRepository extends RepositoryBase {
   const LaboratoryRepository();
 
+  Future<void> logOutput(String orderId, String kind, String key) async {
+    await supabaseClient.rpc(
+      'log_lab_output',
+      params: {'target_order': orderId, 'output_kind': kind, 'event_key': key},
+    );
+  }
+
   static const _orderProjection = '''
     id, priority, status, ordered_at, completed_at, lab_test_id,
-    lab_tests(id, name, lab_test_parameters(id, name, unit, reference_low, reference_high, critical_low, critical_high)),
+    lab_tests(id, name, lab_test_parameters(id, name, unit, reference_low, reference_high, critical_low, critical_high, clinical_verification_required)),
     encounters(id, patient_id, doctor_id, patients(id, full_name, medical_record_number), doctors(id, full_name)),
-    lab_results(id, parameter_name, result_value, flag, observations, lab_test_parameter_id,
-      lab_test_parameters(id, name, unit, reference_low, reference_high, critical_low, critical_high))
+    lab_results(id, parameter_name, result_value, flag, observations, reference_snapshot)
   ''';
 
   Stream<List<LabOrder>> watchQueue() => supabaseClient
@@ -49,10 +55,31 @@ final class LaboratoryRepository extends RepositoryBase {
       final rows = await supabaseClient
           .from('critical_alerts')
           .select(
-            'id, message, created_at, acknowledged_at, lab_orders(id, lab_tests(name), encounters(patients(full_name, medical_record_number)))',
+            'id, message, created_at, acknowledged_by, acknowledged_at, lab_orders(id, lab_tests(name), encounters(patients(full_name, medical_record_number)))',
           )
           .order('created_at', ascending: false);
       return AppSuccess(List<Map<String, dynamic>>.from(rows));
+    } on Exception catch (error) {
+      return AppFailure(userFriendlyError(error), cause: error);
+    }
+  }
+
+  Future<AppResult<void>> acknowledgeCriticalAlert(String alertId) async {
+    final staffId = supabaseClient.auth.currentUser?.id;
+    if (staffId == null) {
+      return const AppFailure('Sign in before acknowledging a critical alert.');
+    }
+    try {
+      final acknowledged = await supabaseClient.rpc<bool>(
+        'acknowledge_critical_alert',
+        params: {'target_alert': alertId},
+      );
+      if (!acknowledged) {
+        return const AppFailure(
+          'This alert was already acknowledged or is no longer available.',
+        );
+      }
+      return const AppSuccess(null);
     } on Exception catch (error) {
       return AppFailure(userFriendlyError(error), cause: error);
     }
@@ -71,10 +98,10 @@ final class LaboratoryRepository extends RepositoryBase {
     }
 
     try {
-      await supabaseClient.rpc('save_lab_order_results', params: {
-        'target_order': orderId,
-        'result_data': results,
-      });
+      await supabaseClient.rpc(
+        'save_lab_order_results',
+        params: {'target_order': orderId, 'result_data': results},
+      );
       return const AppSuccess(null);
     } on Exception catch (error) {
       return AppFailure(userFriendlyError(error), cause: error);

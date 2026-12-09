@@ -1,0 +1,74 @@
+PRIORITIZED ACTION PLAN
+=======================
+Effort: SMALL = days or less; MEDIUM = several days; LARGE = cross-module work.
+Owners are suggested module owners, not named individuals.
+
+1. Block unsafe Lab cross-assignment writes
+   IDs: SEC-001
+   Why first: clinical results are sensitive and attribution must match the
+   assigned workload. Decide assigned vs shared queue, then update policy/RPC.
+   Dependencies: confirm lab assignment model and test accounts.
+   Effort: MEDIUM. Owner: Database/Supabase + Laboratory.
+
+2. Protect clinical history and close admission identity mismatch
+   IDs: DB-001, DB-004, DB-005, DB-006, DB-007
+   Why: prevent wrong-patient inpatient episodes, destructive history loss,
+   failed staff deletion, and invalid status transitions.
+   Dependencies: query live data for mismatches and determine retention policy.
+   Effort: LARGE. Owner: Database + Clinical Operations + Admin.
+
+3. Make registration and admission handoffs transactional
+   IDs: WF-001, WF-003, DB-003
+   Why: avoid partial patient/encounter writes and make bed allocation complete.
+   Dependencies: settle token scope and admission state rules first.
+   Effort: LARGE. Owner: Reception + Database.
+
+4. Make billing ledger-backed and expose payment capture
+   IDs: DB-010, DB-013, WF-004, WF-010, WF-011
+   Why: invoices must reconcile to source items, payments, refunds, and
+   insurance/patient shares.
+   Dependencies: define cash/insurance split, partial payment, discount, and
+   reversal rules; reconcile current balances before enforcement.
+   Effort: LARGE. Owner: Billing + Database.
+
+5. Align UI actions with RLS and schema
+   IDs: MISM-001, MISM-002, MISM-003
+   Why: remove pages/actions that appear available but are rejected by RLS or
+   constraints.
+   Dependencies: decide intended Receptionist read and bed-management scope.
+   Effort: SMALL to MEDIUM. Owner: Reception + Admin + Database.
+
+6. Normalize patient identifiers and validate identifiers/measurements
+   IDs: DB-002, DB-008
+   Why: prevent malformed IDs and implausible triage observations.
+   Dependencies: clinician-approved formats and measurement ranges; data audit.
+   Effort: MEDIUM. Owner: Reception + Clinical Governance + Database.
+
+7. Complete audit and document workflows
+   IDs: DB-011, WF-005, WF-008, WF-009
+   Why: attribute verification, printing, claim documents, and clinical changes.
+   Dependencies: retention policy and private Storage access design.
+   Effort: MEDIUM to LARGE. Owner: Admin + Lab + Billing + Database.
+
+8. Complete Lab and inpatient operations
+   IDs: WF-006, WF-007, FTR-001, FTR-002, FTR-003, FTR-004
+   Why: align queue actions, critical alert handling, reference ranges, handover,
+   referrals, appointments, and clinician messaging.
+   Dependencies: clinical governance approval and role policy review.
+   Effort: LARGE. Owner: Clinical Operations + Lab + Product.
+
+9. Refresh deployment docs and run a test-project release rehearsal
+   IDs: MISM-004, DOC-001, DOC-002, QUA-002
+   Why: make key definitions, migration order, and roles reproducible.
+   Dependencies: disposable Supabase project and role-specific test accounts.
+   Effort: SMALL for docs; MEDIUM for integration tests.
+   Owner: Release/DevOps + QA.
+
+10. Measure performance, then add indexes
+    IDs: QUA-001
+    Why: avoid premature indexes while covering the expensive measured paths.
+    Dependencies: safe production-like dataset and query plans.
+    Effort: SMALL to MEDIUM. Owner: Database/DevOps.
+
+Do not run proposed migrations against production until the live diagnostic
+queries, data backfills, policy tests, and rollback plan are reviewed.

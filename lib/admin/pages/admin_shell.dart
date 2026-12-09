@@ -72,7 +72,7 @@ class _AdminShellState extends State<AdminShell> {
                 ),
               )
             : null,
-        drawer: mobile ? Drawer(child: sidebar) : null,
+        drawer: mobile ? Drawer(child: SafeArea(child: sidebar)) : null,
         body: Row(
           children: [
             if (!mobile && !collapsed)
@@ -133,14 +133,14 @@ class _Sidebar extends StatelessWidget {
       const AdminMenuItem('/admin/rooms', 'Rooms', Icons.meeting_room_outlined),
       const AdminMenuItem('/admin/wards', 'Wards', Icons.apartment_outlined),
       const AdminMenuItem(
-        '/admin/insurance',
-        AppStrings.insurance,
-        Icons.health_and_safety_outlined,
-      ),
-      const AdminMenuItem(
         '/admin/lab-catalogue',
         'Lab Test Catalogue',
         Icons.science_outlined,
+      ),
+      const AdminMenuItem(
+        '/admin/lab-parameters',
+        'Lab Parameters',
+        Icons.tune,
       ),
       const AdminMenuItem(
         '/admin/fee-schedules',
@@ -170,7 +170,19 @@ class _Sidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(AppStrings.moduleTitle, style: AppTextStyles.title),
+          Row(
+            children: [
+              const CircleAvatar(
+                backgroundColor: AppColors.selected,
+                foregroundColor: AppColors.primary,
+                child: Icon(Icons.local_hospital_outlined),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(AppStrings.moduleTitle, style: AppTextStyles.title),
+              ),
+            ],
+          ),
           const SizedBox(height: AppSpacing.xl),
           Expanded(
             child: ListView(
@@ -181,15 +193,32 @@ class _Sidebar extends StatelessWidget {
                       child: ListTile(
                         selected: item == entry.route,
                         selectedTileColor: AppColors.selected,
+                        selectedColor: AppColors.primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.radius,
+                          ),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                        ),
+                        dense: true,
                         leading: Icon(entry.icon),
                         title: Text(entry.label),
-                        onTap: () => onNavigate(entry.route),
+                        onTap: () {
+                          final scaffold = Scaffold.maybeOf(context);
+                          if (scaffold?.isDrawerOpen == true) {
+                            scaffold!.closeDrawer();
+                          }
+                          onNavigate(entry.route);
+                        },
                       ),
                     ),
                   )
                   .toList(),
             ),
           ),
+          const Divider(),
           if (onLogout != null)
             Material(
               color: Colors.transparent,
@@ -200,7 +229,12 @@ class _Sidebar extends StatelessWidget {
                 onTap: onLogout,
               ),
             ),
-          Text(adminName, style: AppTextStyles.caption),
+          Text(
+            adminName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.caption,
+          ),
         ],
       ),
     );
@@ -218,9 +252,20 @@ class _TopBar extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
     child: Row(
       children: [
-        IconButton(onPressed: onToggle, icon: const Icon(Icons.menu)),
+        IconButton(
+          tooltip: 'Toggle navigation',
+          onPressed: onToggle,
+          icon: const Icon(Icons.menu),
+        ),
         const Spacer(),
-        Text(adminName, style: const TextStyle(color: AppColors.text)),
+        Flexible(
+          child: Text(
+            adminName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.text),
+          ),
+        ),
         const SizedBox(width: AppSpacing.sm),
         const CircleAvatar(child: Icon(Icons.person_outline)),
       ],

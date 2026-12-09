@@ -1,0 +1,108 @@
+PROPOSED SCHEMA AND MIGRATION DESIGN
+====================================
+Proposals only. This file is not executable SQL and no migration files were
+created. Verify existing live data and constraints before drafting migrations.
+
+TARGET ENTITY DESIGN
+--------------------
+- staff_profiles.id UUID PK references auth.users(id) ON DELETE RESTRICT or
+  archival policy; username TEXT NOT NULL UNIQUE on normalized lowercase form;
+  role references roles; account status constrained; never store passwords.
+- doctors.id UUID PK; optional unique staff_profile_id FK; department FK;
+  doctor-private identifiers live in an Admin-only table with normalized
+  identifier checks and private Storage object keys.
+- patients.id UUID PK; medical_record_number TEXT NOT NULL UNIQUE; national_id
+  TEXT with canonical format/check and unique canonical value; phone TEXT with
+  normalized searchable value; created_by FK with deliberate retention policy.
+  Add optional primary_doctor_id FK only if the hospital requires a persistent
+  primary-provider relationship. Encounter-level doctor assignment remains
+  required for per-visit ownership.
+- encounters.id UUID PK; patient_id FK; doctor_id FK per visit; receptionist_id
+  FK; encounter type/status constrained; started_at/completed_at timestamptz;
+  unique token scope as defined below.
+- admissions.id UUID PK; encounter_id and patient_id form a composite FK to
+  the same encounter; bed_id FK; admitted_at/discharged_at timestamptz; status
+  constrained. Preserve the active-bed uniqueness rule. If readmissions are
+  required, allow multiple historical admission episodes and limit only active
+  ones.
+- wards/rooms/beds use constrained ward and bed statuses. Bed occupancy should
+  have one source of truth: an active admission reservation, not unsynchronized
+  edits to both bed and admission status.
+- lab_orders link encounter, lab_test, doctor, and optional assigned staff.
+  lab_results link order and parameter; enforce that a parameter belongs to
+  the ordered test. Result flags and alerts are written by one validated RPC.
+- invoices link encounter and optional claim; invoice_items link invoice and
+  exactly one charge source (consultation, lab order, procedure, or admission).
+  Keep amounts fixed precision NUMERIC(12,2), constrained nonnegative.
+- payments are append-only ledger events linked to invoice and actor. Refunds
+  are reversal entries, not destructive edits. Derive outstanding balance and
+  invoice status transactionally.
+- claim_documents use a documented private Storage bucket/object key plus
+  reviewer, verified_at, and status history. Enforce access through Storage
+  policies and authenticated application flows.
+- audit events retain actor, table/object identity, action, timestamp, and
+  permitted before/after JSON. Protect clinical history with archive/void
+  semantics instead of cascaded hard deletes.
+
+NUMBERED MIGRATION PROPOSALS
+----------------------------
+015 - Data integrity and retention
+  Add patient identifier normalization/checks, admission composite relationship,
+  ward type/status checks, lifecycle timestamp checks, and clinical numeric
+  bounds approved by clinicians. Decide staff/account archival and encounter
+  soft-delete semantics. BREAKING: backfill and resolve invalid/duplicate
+  identifiers, mismatched admissions, and invalid statuses before constraints.
+
+016 - Atomic registration and token scope
+  Add a transaction/RPC that creates patient plus encounter and returns both
+  identifiers. Define whether tokens are global or reset by date/queue. If
+  reset is required, use token_date DATE, queue_scope TEXT, token_number INTEGER,
+  a unique key across all three, and an atomic counter keyed by date/scope.
+  Replace truncating lpad generation. Backfill existing tokens if key changes.
+
+017 - Least-privilege Lab and comprehensive audit
+  Scope Lab reads/writes to assignments or explicitly approved shared queue
+  operations. Restrict direct table writes that bypass result validation.
+  Install audit triggers for clinical assignments, nursing records, medication
+  administration, clinical requests, private doctor records, and shifts.
+  Preserve before/after data under retention and privacy rules.
+
+018 - Transactional billing and claims
+  Add invoice source references and uniqueness per billable event; compute
+  invoice totals in one database transaction. Record payments and refunds as
+  immutable events and prevent overpayment unless account credit is explicit.
+  Add claim review/document lifecycle and private bucket access. Backfill and
+  reconcile old totals, statuses, and payment balances before enforcement.
+
+019 - Operational continuity
+  Add ward/bed transfer history, structured handovers/rounds, appointment and
+  referral scheduling, and encounter-linked doctor messaging if approved by
+  hospital policy. Add RLS, audit, retention, and matching UI together.
+
+020 - Measured index and deployment hardening
+  Add missing FK/query indexes after reviewing live query plans. Keep migration
+  order explicit and update setup docs to include all migrations through 014
+  and subsequent proposals. Index builds may require a deployment procedure
+  that supports CREATE INDEX CONCURRENTLY.
+
+MAIN ENTITY RELATIONSHIPS
+------------------------
+Auth User 1---1 Staff Profile --- role / department
+                         |
+                         +---0..1 Doctor --- department
+
+Patient 1---many Encounter ---0..1 Doctor
+                   |  |  \
+                   |  |   +---many Lab Order --- Test --- Parameters
+                   |  +------0..1 Admission --- Bed --- Room --- Ward
+                   +---------many Clinical Note / Prescription / Vitals
+
+Encounter 1---many Invoice ---many Invoice Item --- one charge source
+Invoice 1---many Payment Event
+Invoice 0..1---many Insurance Claim ---many Claim Document
+
+Staff Assignment --- Ward/Bed Range --- Nursing Records / Medication Events
+Every sensitive mutation --- Actor + Audit Event
+
+The diagram is conceptual. Optionality, episode cardinality, retention, and
+insurance workflow must be confirmed by hospital owners before implementation.

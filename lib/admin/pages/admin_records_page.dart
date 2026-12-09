@@ -159,8 +159,8 @@ class _AdminRecordsPageState extends State<AdminRecordsPage> {
     BuildContext context, {
     Map<String, dynamic>? record,
   }) async {
-    final isWardSetup = record == null &&
-        widget.controller.definition.table == 'wards';
+    final isWardSetup =
+        record == null && widget.controller.definition.table == 'wards';
     if (isWardSetup) {
       final values = await showDialog<Map<String, dynamic>>(
         context: context,
@@ -329,17 +329,17 @@ class _AdminRecordFormState extends State<_AdminRecordForm> {
         padding: const EdgeInsets.only(bottom: 12),
         child: DropdownButtonFormField<String>(
           initialValue: current,
+          isExpanded: true,
           decoration: InputDecoration(labelText: field.label),
-          items: options
-              .map(
-                (row) => DropdownMenuItem(
-                  value: row['id'] as String,
-                  child: Text(
-                    row[field.referenceLabelColumn]?.toString() ?? '',
-                  ),
-                ),
-              )
-              .toList(),
+          items: [
+            if (!field.required)
+              const DropdownMenuItem(value: '', child: Text('None')),
+            for (final row in options)
+              DropdownMenuItem(
+                value: row['id'] as String,
+                child: Text(row[field.referenceLabelColumn]?.toString() ?? ''),
+              ),
+          ],
           onChanged: (value) {
             if (value != null) controller.text = value;
           },
@@ -386,7 +386,9 @@ class _AdminRecordFormState extends State<_AdminRecordForm> {
         validator: (value) {
           final text = value?.trim() ?? '';
           if (field.required && text.isEmpty) return 'Required';
-          if (field.numeric && text.isNotEmpty && num.tryParse(text) == null) {
+          if (field.numeric &&
+              text.isNotEmpty &&
+              num.tryParse(text)?.isFinite != true) {
             return 'Enter a valid number';
           }
           return null;
@@ -404,6 +406,8 @@ class _AdminRecordFormState extends State<_AdminRecordForm> {
         values[field.name] = null;
       } else if (field.numeric) {
         values[field.name] = num.parse(text);
+      } else if (field.name == 'clinical_verification_required') {
+        values[field.name] = text == 'true';
       } else {
         values[field.name] = text;
       }

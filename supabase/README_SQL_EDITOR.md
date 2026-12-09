@@ -31,6 +31,32 @@ Auth user or seed a password.
     require inclusive ward-wide bed ranges for active Nurses and enforce one
     active Head Nurse assignment per ward. Resolve duplicate active Head Nurse
     assignments first; the migration does not delete staff assignments.
+13. Before applying audit fixes, run the read-only queries in
+    `guide/11_DIAGNOSTIC_SQL.txt` on the test project. Review duplicate CNICs,
+    admission/visit mismatches and legacy phone/ID formats. Migration 015
+    accepts blank, 13-digit or fully dashed CNICs and Pakistani mobile numbers
+    beginning with 03, 923 or +923. Resolve other formats with the record owner.
+14. Run `supabase/migrations/015_patient_identity_and_admissions.sql`. It
+    canonicalizes recognized identifiers, validates admission ownership,
+    protects encounter history, and grants reception access to its own prints.
+    A validation failure rolls back the entire file.
+15. Run `supabase/migrations/016_atomic_patient_registration.sql` before using
+    the updated registration form. It saves the patient, encounter and selected
+    inpatient bed in one transaction and returns the MR number and OPD token.
+16. Run `supabase/migrations/017_lab_writes_and_clinical_audit.sql` before
+    using the updated Laboratory alert screen. It closes direct Lab-role writes,
+    serializes result submission, and audits changes to clinical and staffing
+    tables added after migration 006.
+17. Run `018_invoice_settlement.sql` from the migrations folder. Reconcile
+    legacy totals, statuses and completed payments first. The cashier records
+    refunds as negative ledger entries so net revenue includes reversals.
+18. Run `019_reception_queue_and_validation.sql`. Review legacy ward layouts,
+    non-finite vitals and closure dates first. Existing cancellation timestamps
+    move from discharged_at to cancelled_at. Earlier closure actors are unknown.
+19. Run `020_service_invoice_items.sql`. Review historical invoice line sums
+    first. Configure active fee schedules for lab tests and procedure checklists
+    in Admin. Only new billable events with effective configured prices generate
+    charges. Historical services and unpriced events require reconciliation.
 
 Before migration 014, check for duplicate active Head Nurse ward assignments:
 

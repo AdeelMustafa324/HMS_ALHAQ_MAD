@@ -24,6 +24,7 @@ class AdminRoutes {
 
   /// Lab catalogue route.
   static const labCatalogue = '/admin/lab-catalogue';
+  static const labParameters = '/admin/lab-parameters';
 
   /// Fee schedules route.
   static const feeSchedules = '/admin/fee-schedules';

@@ -1,18 +1,21 @@
+import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
 import '../core/app_result.dart';
+import '../core/patient_identity.dart';
 import '../core/repositories/receptionist_repository.dart';
 
 class RegisterPatientView extends StatefulWidget {
   const RegisterPatientView({super.key});
 
   @override
-  State<RegisterPatientView> createState() =>
-      _RegisterPatientViewState();
+  State<RegisterPatientView> createState() => _RegisterPatientViewState();
 }
 
-class _RegisterPatientViewState
-    extends State<RegisterPatientView> {
+class _RegisterPatientViewState extends State<RegisterPatientView> {
   final _patientFormKey = GlobalKey<FormState>();
 
   final _fullNameCtrl = TextEditingController();
@@ -31,6 +34,8 @@ class _RegisterPatientViewState
   bool _isLoadingDoctors = true;
   bool _isSaving = false;
   String? _loadError;
+  String? _requestKey;
+  String? _pendingBedId;
 
   @override
   void initState() {
@@ -81,39 +86,37 @@ class _RegisterPatientViewState
     return null;
   }
 
-  String? _validateCnic(String? value) {
-    final required = _validateRequired(value);
-    if (required != null) return required;
-    if (!RegExp(r'^\d{5}-?\d{7}-?\d$').hasMatch(value!.trim())) {
-      return 'Enter a valid CNIC/B-Form number';
-    }
-    return null;
-  }
-
-  String? _validatePhone(String? value) {
-    final required = _validateRequired(value);
-    if (required != null) return required;
-    if (!RegExp(r'^[0-9+()\-\s]{7,20}$').hasMatch(value!.trim())) {
-      return 'Enter a valid phone number';
-    }
-    return null;
-  }
-
-  Future<void> _submitPatientPayload({
-    required bool isAdmissionTrigger,
-  }) async {
+  Future<void> _submitPatientPayload({required bool isAdmissionTrigger}) async {
     if (!(_patientFormKey.currentState?.validate() ?? false)) {
       return;
     }
     if (_isLoadingDoctors || _loadError != null) return;
     setState(() => _isSaving = true);
+    String? bedId;
+    if (isAdmissionTrigger) {
+      // If the response was lost, the original bed may already be occupied by
+      // this registration. Replay the same request before selecting another.
+      bedId = _pendingBedId ?? await _chooseAvailableBed();
+      if (!mounted) return;
+      if (bedId == null) {
+        setState(() => _isSaving = false);
+        return;
+      }
+      _pendingBedId = bedId;
+    }
+    final random = Random.secure();
+    _requestKey ??= base64UrlEncode(
+      List.generate(16, (_) => random.nextInt(256)),
+    );
     final result = await _repository.registerPatient(
+      requestKey: _requestKey!,
+      bedId: bedId,
       patient: {
         'full_name': _fullNameCtrl.text.trim(),
         'guardian_name': _fatherNameCtrl.text.trim(),
         'guardian_relation': _selectedRelation.toLowerCase(),
-        'national_id': _cnicCtrl.text.trim(),
-        'phone': _mobileCtrl.text.trim(),
+        'national_id': canonicalNationalId(_cnicCtrl.text),
+        'phone': canonicalMobile(_mobileCtrl.text),
         'gender': _selectedGender.toLowerCase(),
         'city': _cityCtrl.text.trim(),
         'address': _addressCtrl.text.trim(),
@@ -125,10 +128,36 @@ class _RegisterPatientViewState
     if (!mounted) return;
     setState(() => _isSaving = false);
     switch (result) {
-      case AppSuccess<void>():
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Patient and encounter saved.')),
+      case AppSuccess<Map<String, dynamic>>(:final data):
+        _requestKey = null;
+        _pendingBedId = null;
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(
+              data['previous_registration'] == true
+                  ? 'Registration already saved'
+                  : 'Registration saved',
+            ),
+            content: SelectableText(
+              [
+                data['patient_name'] as String,
+                'Medical record number: ${data['medical_record_number']}',
+                if (data['token_number'] != null)
+                  'Token: ${data['token_number']}',
+                if (data['encounter_type'] == 'inpatient')
+                  'Inpatient admission recorded.',
+              ].join('\n'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
         );
+        if (!mounted) return;
         _patientFormKey.currentState?.reset();
         for (final controller in [
           _fullNameCtrl,
@@ -141,9 +170,52 @@ class _RegisterPatientViewState
         ]) {
           controller.clear();
         }
-      case AppFailure<void>(:final message):
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
+      case AppFailure<Map<String, dynamic>>(:final message, :final cause):
+        if (cause is PostgrestException && cause.code == 'P0001') {
+          _pendingBedId = null;
+        }
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<String?> _chooseAvailableBed() async {
+    final result = await _repository.listAvailableBeds();
+    if (!mounted) return null;
+    switch (result) {
+      case AppFailure<List<Map<String, dynamic>>>(:final message):
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+        return null;
+      case AppSuccess<List<Map<String, dynamic>>>(:final data):
+        return showDialog<String>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: const Text('Choose a bed for admission'),
+            children: [
+              if (data.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('No beds are available.'),
+                ),
+              for (final bed in data)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, bed['id'] as String),
+                  child: Text(
+                    [
+                      if (bed['rooms']?['wards']?['name'] != null)
+                        bed['rooms']['wards']['name'],
+                      'Room ${bed['rooms']?['room_number'] ?? '—'}',
+                      'Bed ${bed['bed_number']}',
+                    ].join(' · '),
+                  ),
+                ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
         );
     }
   }
@@ -154,22 +226,17 @@ class _RegisterPatientViewState
     String? hint,
     IconData? icon,
     int maxLines = 1,
+    FormFieldValidator<String>? validator,
   }) {
     return TextFormField(
       controller: controller,
       maxLines: maxLines,
-      validator: label.startsWith('CNIC')
-          ? _validateCnic
-          : label.startsWith('Primary Mobile')
-          ? _validatePhone
-          : _validateRequired,
+      validator: validator ?? _validateRequired,
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
         border: const OutlineInputBorder(),
-        prefixIcon: icon == null
-            ? null
-            : Icon(icon),
+        prefixIcon: icon == null ? null : Icon(icon),
         alignLabelWithHint: maxLines > 1,
       ),
     );
@@ -183,16 +250,8 @@ class _RegisterPatientViewState
         labelText: 'Relation *',
         border: OutlineInputBorder(),
       ),
-      items: [
-        'Father',
-        'Mother',
-        'Husband',
-        'Guardian',
-      ].map((relation) {
-        return DropdownMenuItem(
-          value: relation,
-          child: Text(relation),
-        );
+      items: ['Father', 'Mother', 'Husband', 'Guardian'].map((relation) {
+        return DropdownMenuItem(value: relation, child: Text(relation));
       }).toList(),
       onChanged: (value) {
         if (value != null) {
@@ -225,9 +284,9 @@ class _RegisterPatientViewState
         border: OutlineInputBorder(),
         prefixIcon: Icon(Icons.medical_services),
       ),
-      items: _doctors
-          .where((doctor) => doctor['status'] == 'active')
-          .map((doctor) {
+      items: _doctors.where((doctor) => doctor['status'] == 'active').map((
+        doctor,
+      ) {
         return DropdownMenuItem(
           value: doctor['id'] as String,
           child: Text(doctor['full_name'] as String? ?? ''),
@@ -266,12 +325,8 @@ class _RegisterPatientViewState
               selectedColor: const Color(0xFFEFF6FF),
               checkmarkColor: const Color(0xFF2563EB),
               labelStyle: TextStyle(
-                color: selected
-                    ? const Color(0xFF2563EB)
-                    : Colors.black87,
-                fontWeight: selected
-                    ? FontWeight.bold
-                    : FontWeight.normal,
+                color: selected ? const Color(0xFF2563EB) : Colors.black87,
+                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
               ),
               onSelected: (value) {
                 if (value) {
@@ -296,17 +351,13 @@ class _RegisterPatientViewState
         : 1;
 
     final gap = 16.0;
-    final fieldWidth =
-        (width - gap * (columns - 1)) / columns;
+    final fieldWidth = (width - gap * (columns - 1)) / columns;
 
     return Wrap(
       spacing: gap,
       runSpacing: 16,
       children: fields.map((field) {
-        return SizedBox(
-          width: fieldWidth,
-          child: field,
-        );
+        return SizedBox(width: fieldWidth, child: field);
       }).toList(),
     );
   }
@@ -319,8 +370,7 @@ class _RegisterPatientViewState
         child: LayoutBuilder(
           builder: (context, constraints) {
             final screenWidth = constraints.maxWidth;
-            final horizontalPadding =
-            screenWidth < 600 ? 16.0 : 32.0;
+            final horizontalPadding = screenWidth < 600 ? 16.0 : 32.0;
 
             return SingleChildScrollView(
               padding: EdgeInsets.all(horizontalPadding),
@@ -333,8 +383,7 @@ class _RegisterPatientViewState
                       spacing: 12,
                       runSpacing: 12,
                       alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment:
-                      WrapCrossAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text(
                           'New Patient Registration Desk',
@@ -352,11 +401,8 @@ class _RegisterPatientViewState
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          backgroundColor:
-                          const Color(0xFFEFF6FF),
-                          side: const BorderSide(
-                            color: Color(0xFFBFDBFE),
-                          ),
+                          backgroundColor: const Color(0xFFEFF6FF),
+                          side: const BorderSide(color: Color(0xFFBFDBFE)),
                         ),
                       ],
                     ),
@@ -364,19 +410,14 @@ class _RegisterPatientViewState
 
                     Container(
                       width: double.infinity,
-                      padding: EdgeInsets.all(
-                        screenWidth < 600 ? 16 : 24,
-                      ),
+                      padding: EdgeInsets.all(screenWidth < 600 ? 16 : 24),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.grey.shade200,
-                        ),
+                        border: Border.all(color: Colors.grey.shade200),
                       ),
                       child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
                             'Demographics & Clinical Assignment Profile',
@@ -392,7 +433,8 @@ class _RegisterPatientViewState
                           const SizedBox(height: 16),
 
                           _buildResponsiveFields(
-                            width: screenWidth -
+                            width:
+                                screenWidth -
                                 horizontalPadding * 2 -
                                 (screenWidth < 600 ? 32 : 48),
                             fields: [
@@ -408,14 +450,16 @@ class _RegisterPatientViewState
                               ),
                               _buildRelationDropdown(),
                               _buildTextField(
-                                label: 'CNIC Number / B-Form *',
+                                label: 'CNIC / B-Form (if available)',
+                                validator: validateOptionalNationalId,
                                 controller: _cnicCtrl,
                                 hint: 'xxxxx-xxxxxxx-x',
                               ),
                               _buildTextField(
-                                label: 'Primary Mobile Phone *',
+                                label: 'Mobile number (optional)',
+                                validator: validateOptionalMobile,
                                 controller: _mobileCtrl,
-                                hint: '03xx-xxxxxxx',
+                                hint: '+923001234567',
                               ),
                               _buildGenderSelector(),
                               _buildTextField(
@@ -435,7 +479,7 @@ class _RegisterPatientViewState
 
                           _buildTextField(
                             label:
-                            'Chief Complaints / Presenting Illness Notes *',
+                                'Chief Complaints / Presenting Illness Notes *',
                             controller: _complaintsCtrl,
                             icon: Icons.note_alt,
                             maxLines: 3,
@@ -452,14 +496,12 @@ class _RegisterPatientViewState
                                 onPressed: _isSaving
                                     ? null
                                     : () => _submitPatientPayload(
-                                      isAdmissionTrigger: false,
-                                    ),
+                                        isAdmissionTrigger: false,
+                                      ),
                                 icon: const Icon(
                                   Icons.confirmation_number_outlined,
                                 ),
-                                label: const Text(
-                                  'Generate OPD Token',
-                                ),
+                                label: const Text('Generate OPD Token'),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 20,
@@ -474,23 +516,19 @@ class _RegisterPatientViewState
                                 onPressed: _isSaving
                                     ? null
                                     : () => _submitPatientPayload(
-                                      isAdmissionTrigger: true,
-                                    ),
+                                        isAdmissionTrigger: true,
+                                      ),
                                 icon: const Icon(Icons.bed),
-                                label: const Text(
-                                  'Proceed to Bed Allocation',
-                                ),
+                                label: const Text('Select bed and admit'),
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                  const Color(0xFF2563EB),
+                                  backgroundColor: const Color(0xFF2563EB),
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 20,
                                     vertical: 18,
                                   ),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                    BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
                               ),

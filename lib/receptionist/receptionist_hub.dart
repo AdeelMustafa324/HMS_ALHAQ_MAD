@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../admin/models/admin_record_definition.dart';
 import 'cnic_lookup_view.dart';
+import 'billing_view.dart';
 import 'live_records_view.dart';
 import 'register_patient_view.dart';
 import 'token_queue_view.dart';
@@ -39,10 +40,7 @@ class _ReceptionistHubState extends State<ReceptionistHub> {
           initialValue: 'opd',
           options: ['opd', 'emergency', 'inpatient'],
         ),
-        AdminRecordField(
-          name: 'chief_complaint',
-          label: 'Chief complaint',
-        ),
+        AdminRecordField(name: 'chief_complaint', label: 'Chief complaint'),
         AdminRecordField(
           name: 'doctor_id',
           label: 'Doctor UUID (optional)',
@@ -96,23 +94,9 @@ class _ReceptionistHubState extends State<ReceptionistHub> {
       'Bed Allocation',
       Icons.bed,
       'beds',
-      {
-        'bed_number': 'Bed',
-        'room_id': 'Room',
-        'status': 'Status',
-      },
+      {'bed_number': 'Bed', 'room_id': 'Room', 'status': 'Status'},
       'bed_number',
       ascending: true,
-      fields: [
-        AdminRecordField(name: 'room_id', label: 'Room UUID'),
-        AdminRecordField(name: 'bed_number', label: 'Bed number'),
-        AdminRecordField(
-          name: 'status',
-          label: 'Status',
-          initialValue: 'available',
-          options: ['available', 'occupied', 'maintenance', 'inactive'],
-        ),
-      ],
     ),
     _ReceptionPage(
       'Billing & Invoice',
@@ -127,29 +111,6 @@ class _ReceptionistHubState extends State<ReceptionistHub> {
         'issued_at': 'Issued',
       },
       'issued_at',
-      fields: [
-        AdminRecordField(name: 'invoice_number', label: 'Invoice number'),
-        AdminRecordField(name: 'patient_id', label: 'Patient UUID'),
-        AdminRecordField(
-          name: 'subtotal',
-          label: 'Subtotal',
-          numeric: true,
-          initialValue: '0',
-        ),
-        AdminRecordField(
-          name: 'discount',
-          label: 'Discount',
-          numeric: true,
-          initialValue: '0',
-        ),
-        AdminRecordField(name: 'total', label: 'Total', numeric: true),
-        AdminRecordField(
-          name: 'status',
-          label: 'Status',
-          initialValue: 'unpaid',
-          options: ['unpaid', 'partially_paid', 'paid', 'void'],
-        ),
-      ],
     ),
     _ReceptionPage(
       'Discharge Desk',
@@ -202,79 +163,11 @@ class _ReceptionistHubState extends State<ReceptionistHub> {
         AdminRecordField(name: 'storage_path', label: 'Storage path'),
       ],
     ),
-    _ReceptionPage(
-      'Print Log',
-      Icons.print_outlined,
-      'print_logs',
-      {
-        'document_type': 'Document',
-        'patient_id': 'Patient',
-        'printed_at': 'Time',
-      },
-      'printed_at',
-    ),
-    _ReceptionPage(
-      'Insurance Claims',
-      Icons.health_and_safety,
-      'insurance_claims',
-      {
-        'claim_number': 'Claim',
-        'patient_id': 'Patient',
-        'requested_amount': 'Amount',
-        'status': 'Status',
-        'created_at': 'Created',
-      },
-      'created_at',
-      fields: [
-        AdminRecordField(name: 'patient_id', label: 'Patient UUID'),
-        AdminRecordField(name: 'encounter_id', label: 'Encounter UUID'),
-        AdminRecordField(name: 'plan_id', label: 'Insurance plan UUID'),
-        AdminRecordField(name: 'claim_number', label: 'Claim number'),
-        AdminRecordField(
-          name: 'requested_amount',
-          label: 'Requested amount',
-          numeric: true,
-        ),
-        AdminRecordField(
-          name: 'status',
-          label: 'Status',
-          initialValue: 'draft',
-          options: [
-            'draft',
-            'submitted',
-            'under_review',
-            'verified',
-            'approved',
-            'rejected',
-            'paid',
-          ],
-        ),
-      ],
-    ),
-    _ReceptionPage(
-      'Insurance Verification',
-      Icons.fact_check,
-      'claim_documents',
-      {
-        'claim_id': 'Claim UUID',
-        'document_name': 'Document',
-        'storage_path': 'Storage Path',
-        'verification_status': 'Status',
-        'verified_at': 'Verified At',
-      },
-      'created_at',
-      fields: [
-        AdminRecordField(name: 'claim_id', label: 'Claim UUID'),
-        AdminRecordField(name: 'document_name', label: 'Document name'),
-        AdminRecordField(name: 'storage_path', label: 'Storage path'),
-        AdminRecordField(
-          name: 'verification_status',
-          label: 'Verification status',
-          initialValue: 'pending',
-          options: ['pending', 'verified', 'rejected'],
-        ),
-      ],
-    ),
+    _ReceptionPage('Print Log', Icons.print_outlined, 'print_logs', {
+      'document_type': 'Document',
+      'patient_id': 'Patient',
+      'printed_at': 'Time',
+    }, 'printed_at'),
   ];
 
   int _selected = 0;
@@ -284,6 +177,7 @@ class _ReceptionistHubState extends State<ReceptionistHub> {
     if (index == 0) return const TokenQueueView();
     if (index == 1) return const CnicLookupView();
     if (index == 2) return const RegisterPatientView();
+    if (page.table == 'invoices') return const BillingView();
     return ReceptionistLiveRecordsView(
       key: ValueKey(page.table),
       definition: AdminRecordDefinition(
@@ -302,12 +196,8 @@ class _ReceptionistHubState extends State<ReceptionistHub> {
     builder: (context, constraints) {
       final mobile = constraints.maxWidth < 800;
       return Scaffold(
-        appBar: mobile
-            ? AppBar(title: Text(_pages[_selected].title))
-            : null,
-        drawer: mobile
-            ? Drawer(child: _navigation())
-            : null,
+        appBar: mobile ? AppBar(title: Text(_pages[_selected].title)) : null,
+        drawer: mobile ? Drawer(child: _navigation()) : null,
         body: Row(
           children: [
             if (!mobile) SizedBox(width: 270, child: _navigation()),
@@ -336,8 +226,9 @@ class _ReceptionistHubState extends State<ReceptionistHub> {
               title: Text(_pages[index].title),
               onTap: () {
                 setState(() => _selected = index);
-                if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
+                final scaffold = Scaffold.maybeOf(context);
+                if (scaffold?.isDrawerOpen == true) {
+                  scaffold!.closeDrawer();
                 }
               },
             ),

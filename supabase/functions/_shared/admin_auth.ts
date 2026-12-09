@@ -72,7 +72,12 @@ export async function requireActiveAdmin(request: Request): Promise<AdminContext
 }
 
 export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
-  const value: unknown = await request.json();
+  let value: unknown;
+  try {
+    value = await request.json();
+  } catch {
+    throw jsonResponse(400, { error: "A valid JSON body is required." });
+  }
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new Response(JSON.stringify({ error: "A JSON object is required." }), {
       status: 400,
@@ -95,6 +100,15 @@ export function requiredString(
     });
   }
   return value.trim();
+}
+
+export function requiredPassword(body: Record<string, unknown>): string {
+  const password = body.password;
+  if (typeof password !== "string" || password.length < 8 || password.length > 128 ||
+      password.trim().length === 0) {
+    throw jsonResponse(400, { error: "Password must contain 8 to 128 characters." });
+  }
+  return password;
 }
 
 export async function handleRequest(

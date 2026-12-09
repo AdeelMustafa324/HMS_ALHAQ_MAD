@@ -20,4 +20,4 @@ staff, doctors, rooms, insurance providers, and other administrative records.
   empty, search, create, update, and delete UI.
 
 Run the app with the Supabase URL and publishable key supplied using the
-`SUPABASE_URL` and `SUPABASE_KEY` Dart defines documented in `README.md`.
+`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` Dart defines documented in `README.md`.

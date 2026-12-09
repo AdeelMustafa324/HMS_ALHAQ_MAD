@@ -2,6 +2,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_result.dart';
+import '../patient_identity.dart';
 import '../supabase_client.dart';
 import 'repository_base.dart';
 
@@ -9,6 +10,56 @@ final class ReceptionistRepository extends RepositoryBase {
   const ReceptionistRepository();
 
   String? get currentStaffId => supabaseClient.auth.currentUser?.id;
+
+  Future<List<Map<String, dynamic>>> listInvoiceReceipts(
+    String invoiceId,
+  ) async => await supabaseClient
+      .from('payments')
+      .select('id, amount, payment_mode, status, event_type, paid_at')
+      .eq('invoice_id', invoiceId)
+      .order('paid_at', ascending: false);
+
+  Future<String> addCharge(
+    String id,
+    String key,
+    String label,
+    String amount,
+  ) => supabaseClient.rpc<String>(
+    'add_manual_charge',
+    params: {
+      'target_invoice': id,
+      'request_id': key,
+      'label': label,
+      'charge': amount,
+    },
+  );
+
+  Future<List<Map<String, dynamic>>> cashierInvoices(String search) async {
+    var query = supabaseClient.from('cashier_invoices').select();
+    if (search.isNotEmpty) {
+      query = isMedicalRecordNumber(search)
+          ? query.eq('medical_record_number', search.toUpperCase())
+          : query.eq('invoice_number', search);
+    }
+    return await query.order('issued_at', ascending: false).limit(100);
+  }
+
+  Future<String> settleInvoice(
+    String id,
+    String key,
+    String kind,
+    String amount,
+    String method,
+  ) => supabaseClient.rpc<String>(
+    'settle_invoice',
+    params: {
+      'target_invoice': id,
+      'request_id': key,
+      'event_kind': kind,
+      'entered_amount': amount,
+      'tender': method,
+    },
+  );
 
   Future<AppResult<List<Map<String, dynamic>>>> listRows(
     String table,
@@ -42,15 +93,22 @@ final class ReceptionistRepository extends RepositoryBase {
   }
 
   Future<AppResult<List<Map<String, dynamic>>>> lookupPatient(
-    String nationalId,
+    String identifier,
   ) async {
     try {
+      final byMr = isMedicalRecordNumber(identifier);
+      final value = byMr
+          ? identifier.trim().toUpperCase()
+          : canonicalNationalId(identifier);
+      if (value == null) {
+        return const AppFailure('Enter a CNIC, B-Form or MR number.');
+      }
       final rows = await supabaseClient
           .from('patients')
           .select(
             'id, medical_record_number, full_name, guardian_name, guardian_relation, national_id, phone, gender, city, address, created_at',
           )
-          .eq('national_id', nationalId.trim())
+          .eq(byMr ? 'medical_record_number' : 'national_id', value)
           .limit(1);
       return AppSuccess(List<Map<String, dynamic>>.from(rows));
     } on Exception catch (error) {
@@ -109,7 +167,9 @@ final class ReceptionistRepository extends RepositoryBase {
     }
   }
 
-  Future<AppResult<void>> registerPatient({
+  Future<AppResult<Map<String, dynamic>>> registerPatient({
+    required String requestKey,
+    required String? bedId,
     required Map<String, dynamic> patient,
     required String chiefComplaint,
     required String encounterType,
@@ -120,26 +180,31 @@ final class ReceptionistRepository extends RepositoryBase {
       return const AppFailure('Sign in before registering a patient.');
     }
     try {
-      final inserted = await supabaseClient
-          .from('patients')
-          .insert({...patient, 'created_by': staffId})
-          .select('id')
-          .single();
-      try {
-        await supabaseClient.from('encounters').insert({
-          'patient_id': inserted['id'],
-          'receptionist_id': staffId,
-          'doctor_id': doctorId,
-          'encounter_type': encounterType,
-          'chief_complaint': chiefComplaint,
-        });
-      } on Exception catch (error) {
-        return AppFailure(
-          'Patient record was saved, but encounter creation failed. Retry by adding an encounter.',
-          cause: error,
-        );
-      }
-      return const AppSuccess(null);
+      final receipt = await supabaseClient.rpc<Map<String, dynamic>>(
+        'register_patient_encounter',
+        params: {
+          'request_key': requestKey,
+          'patient_details': patient,
+          'complaint': chiefComplaint,
+          'visit_type': encounterType,
+          'assigned_doctor': doctorId,
+          'selected_bed': bedId,
+        },
+      );
+      return AppSuccess(receipt);
+    } on Exception catch (error) {
+      return AppFailure(userFriendlyError(error), cause: error);
+    }
+  }
+
+  Future<AppResult<List<Map<String, dynamic>>>> listAvailableBeds() async {
+    try {
+      final rows = await supabaseClient
+          .from('beds')
+          .select('id, bed_number, rooms(room_number, wards(name))')
+          .eq('status', 'available')
+          .order('bed_number');
+      return AppSuccess(rows);
     } on Exception catch (error) {
       return AppFailure(userFriendlyError(error), cause: error);
     }
@@ -220,10 +285,17 @@ final class ReceptionistRepository extends RepositoryBase {
     }
   }
 
-  Stream<List<Map<String, dynamic>>> watchTokenQueue() => supabaseClient
-      .from('encounters')
-      .stream(primaryKey: ['id'])
-      .order('started_at', ascending: true);
+  Stream<List<Map<String, dynamic>>> watchTokenQueue(DateTime since) =>
+      supabaseClient
+          .from('encounters')
+          .stream(primaryKey: ['id'])
+          .gte('started_at', since.toUtc().toIso8601String())
+          .asyncMap((_) async {
+            final rows = await supabaseClient.rpc<List<dynamic>>(
+              'active_reception_queue',
+            );
+            return List<Map<String, dynamic>>.from(rows);
+          });
 
   Stream<List<Map<String, dynamic>>> watchBedAvailability() => supabaseClient
       .from('beds')

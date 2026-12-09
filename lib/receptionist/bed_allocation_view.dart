@@ -18,18 +18,8 @@ class BedAllocationView extends StatelessWidget {
         'bed_number': 'Bed',
         'room_id': 'Room',
         'status': 'Status',
-        'isolation': 'Isolation',
+        'daily_rate': 'Daily rate',
       },
-      fields: [
-        AdminRecordField(name: 'room_id', label: 'Room UUID'),
-        AdminRecordField(name: 'bed_number', label: 'Bed number'),
-        AdminRecordField(
-          name: 'status',
-          label: 'Status',
-          initialValue: 'available',
-          options: ['available', 'occupied', 'maintenance', 'inactive'],
-        ),
-      ],
     ),
   );
 }
