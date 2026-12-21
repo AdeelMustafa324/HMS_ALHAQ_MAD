@@ -1,145 +1,102 @@
 # Al-Haq HMS
 
-Flutter Hospital Management System using Supabase Auth and Postgres. The root
-Flutter app is under `lib/`.
+Flutter hospital management app for the new staff-only database: seven schemas and seven role workspaces. The old implementation is preserved under `legacy/`.
 
-## Requirements and setup
+The [connected staging verification](docs/VERIFICATION_2026-12-21.md) covers seven roles and the private synthetic database. The browser app runs on [this computer](http://127.0.0.1:5237/). Use only synthetic data. [Open the demo guide](DEMO.md) for login and restart instructions or [read the build log](docs/itrations/00.md).
 
-1. Install Flutter and Node.js.
-2. From the project root, run `flutter pub get`.
-3. Use a disposable test Supabase project only. For a fresh schema, apply
-      `supabase/all_migrations.sql` and migrations `007` through `020` in order
-      using the SQL Editor. Before applying any audit-fix migration to an existing
-      schema, run `guide/11_DIAGNOSTIC_SQL.txt` and review its results first. See
-      [SQL editor notes](supabase/README_SQL_EDITOR.md).
-4. Configure only the public project URL and publishable/anon key for Flutter:
+## Test with a populated local hospital
 
-   Copy `.env.example` to `.env` and replace the example values with your
-   Supabase project URL and publishable key. `.env` is ignored by Git. Never
-   use a secret/service-role key in the Flutter app.
+Open [HMS Practice](http://127.0.0.1:5238/) and select a role. Log out to switch roles. The local copy uses fictional patients, staff and test contact numbers. Never enter real patient information, contact these numbers or use practice records for care. [Practice instructions](DEMO.md#local-practice) cover startup, data persistence and sample workflows.
 
-   ```powershell
-   Copy-Item .env.example .env
-   flutter run -d chrome --dart-define-from-file=.env
-   ```
+## Run the connected web app
 
-   In VS Code, select the `Flutter Chrome` launch configuration. For other
-   targets, run Flutter with the same `--dart-define-from-file=.env` option.
-   The app has no embedded Supabase URL or publishable key.
+From the project root on the configured Windows account, run `npm run web` if the local server is stopped. In a second terminal, use `powershell.exe -NoProfile -File scripts/show_web_login.ps1` to choose a synthetic role. Each role has its own credential. To rebuild with the public client settings, run `npm run build:web`. The launch scripts leave the global Supabase link unchanged.
 
-## Initial administrator
+## Hospital setup
 
-The one-time bootstrap script requires `SUPABASE_URL` and
-`SUPABASE_SECRET_KEY` in its process environment. Run it in an interactive
-terminal; it prompts for a hidden, one-time password (8-128 characters) and
-creates the confirmed Auth identity `admin@hms.local` and its `staff_profiles`
-record with `must_change_password=true`.
+In Departments, choose Clinical for patient care, Laboratory for lab tests or Support for other units. The ward picker includes active clinical departments only. The service type determines the eligible departments. Each room has a category and a bed capacity of 1 to 50, initially 4. Bed numbers are labels. All beds count toward capacity, including those under maintenance. Move beds before lowering capacity below the current count.
+
+While the hosted installation is on 113, custom capacity and department type are stored locally per browser profile and site. The app infers the initial department type from its name and code, with Clinical as the fallback. Check the type for ambiguous names. Clearing site data resets these settings. The app checks available space again at save time. Concurrent users require the database guard in [115](supabase/migrations/115_hospital_setup.sql). Hosted deployment is separate. Local settings do not automatically migrate to shared columns.
+
+## Input validation
+
+The active forms share [field and workflow checks](lib/workspace/workflow_validation.dart). Incompatible roles are disabled. A rejected edit leaves the previous value intact and prevents saving until the user corrects it or selects **Keep the previous value**. Mobile numbers accept local or international Pakistani formats. Staff employee codes allow up to 32 ASCII letters, digits, dots, slashes, underscores and hyphens, starting with a letter or digit.
+
+Appointments must start in the future. Lab limit checks compare the supplied limits in order. Observation checks enforce numeric structure, the existing positive-value rules and the percentage ceiling for SpO2. They do not assign clinical reference ranges. Document uploads check size, extension and a matching file signature. A matching signature alone cannot establish that a document is safe or intact.
+
+Run `flutter test --no-pub`, `npm run test:edge` and `npm run test:restore` for local checks. After rebuilding and starting the server, run `node scripts/test_web_validation.mjs` to exercise the compiled staff form in Chrome with synthetic responses and no hosted staff writes. Run `npm run test:roles:local` for the other six roles. It opens each page and checks selected workflows using synthetic Chrome responses. The database suite tests the corresponding rules independently.
+
+The handover picker requires [116](supabase/migrations/116_workspace_validation.sql) to identify eligible nurses for the selected admission. Earlier database versions cannot list ward-specific recipients. The picker does not substitute the full staff directory.
+
+## Preview the redesigned workspaces
 
 ```powershell
-$env:SUPABASE_URL = 'https://your-project.supabase.co'
-$env:SUPABASE_SECRET_KEY = '<secret key supplied through your secure environment>'
-node scripts/bootstrap_admin.mjs
-Remove-Item Env:SUPABASE_SECRET_KEY
+flutter pub get
+flutter run -d chrome
 ```
 
-Do not paste secrets into source files, command history, logs, or chat. Sign in
-with username `admin` and the one-time password entered at the prompt; the app
-requires a password change before opening any workspace.
+Choose **Preview workspaces** and switch between Administrator, Receptionist, Doctor, Nurse, Head Nurse, Laboratory and Billing. Preview has no sample patient records and cannot save. Doctor and nurse workflows include patient/allergy context, notes, observations, orders and bedside actions. Nursing Tasks and Allergies now have dedicated pages. Clinical records remain assignment-scoped in the database.
 
-## Edge Functions and staff accounts
+## Completed application features
 
-Deploy `create-staff`, `reset-password`, `set-staff-status`, `delete-staff`,
-and `change-own-password` to the intended Supabase project. Each staff
-management function authorizes the caller as an active administrator; the
-password-change function authorizes the active caller and only updates that
-caller's own account. The secret is configured as `HMS_SUPABASE_SECRET_KEY`
-because the Supabase CLI reserves environment names beginning with
-`SUPABASE_`. Never put that key in the Flutter app.
+Implemented app features include: clinical draft autosave/recovery, patient-history timelines, dashboard and ward summaries, server-side search, token/consultation printing, consultation billing, linked order amendments, explicit recurring medication schedules, ward membership, and reasoned lab flag overrides. See [feature workflows](docs/FEATURE_WORKFLOWS.md).
 
-Only an administrator can create staff accounts. Usernames are normalized and
-map to hidden Auth email aliases of `<username>@hms.local`. New accounts are
-created with confirmed email; reset passwords and first-use passwords require
-the user to change the password at sign-in. Passwords are sent only to Auth
-through Edge Functions and are not stored in `staff_profiles`.
+The web build uses packaged CanvasKit and local PDF fonts. The disconnected preview supports layout review. Use the connected build for account management, search, saves, attachments and print authorization.
 
-## Current integration status
+## Staff login and installation
 
-Supabase startup, session restoration, role routing, real username/password
-authentication, staff account listing/actions, and the forced password-change
-flow are implemented in the root app. Staff create/reset/status/delete and
-password change depend on the Edge Functions being deployed and configured.
-The Admin module uses live repositories for its dashboard, doctors, rooms,
-wards, laboratory catalogue, fee schedules, procedure
-checklists, audit/print logs, reports, staff accounts, and clinical staff
-assignments. Clinical staff accounts require migration 010 and the updated
-`create-staff` Edge Function. Nurse and Head Nurse workspaces support
-assignment-scoped inpatient charting: vitals, nursing notes, fluid input/output,
-and recording outcomes for active prescribed medications. Head Nurses can
-submit medication-change and lab-test requests; Consultants and assigned
-Medical Officers review requests, with approved orders written by the database.
-Medical Officers need an active linked doctor profile to approve orders.
-These workflows require migration 011.
-Doctor type/account matching, private CNIC/date-of-birth/licence records and
-recurring weekday shifts require migration 012. Licence scans use the private
-`doctor-licenses` bucket and are accessible only to Admin accounts. Redeploy
-the updated `create-staff` Edge Function after migration 012 to enable weekly
-shift creation for new clinical accounts.
-Ward capacity setup requires migration 013. Admins can create General wards
-with up to 50 beds or Room Wards with up to 10 rooms and one or two beds per
-room; bed fees are configured per day. New admissions snapshot the selected
-bed's daily fee, and discharging a patient creates an itemized, unpaid invoice
-for the inclusive Asia/Karachi calendar days of the stay (minimum one day).
+Migrations 100 through 113 are present on the designated staging project. The [114 validation migration](supabase/migrations/114_input_validation.sql), [115 hospital setup migration](supabase/migrations/115_hospital_setup.sql), [116 workspace validation migration](supabase/migrations/116_workspace_validation.sql) and updated staff functions are separate deployment steps. See the [upgrade instructions](supabase/RUN_ORDER.md#114_input_validationsql). Do not replay the fresh-install SQL or the optional foreign-key cleanup. See [the run order](supabase/RUN_ORDER.md) for a separate installation.
 
-Nurse ward-wide bed ranges and the one-active-Head-Nurse-per-ward rule require
-migration 014 after migrations 010-013. The migration does not remove existing
-assignments. If it finds more than one active Head Nurse assignment for a ward,
-resolve those assignments before applying it. Existing active Nurse assignments
-without a range must be updated in Clinical Staff Management before they can be
-saved under the new range requirement. If legacy ward-wide Nurse assignments
-overlap, temporarily deactivate them, set non-overlapping ranges, then
-reactivate them.
-To replace a ward's Head Nurse, temporarily deactivate that ward's Nurse
-assignments, deactivate the existing Head Nurse assignment, add the replacement,
-then reactivate the Nurses with the replacement selected.
+In Data API settings expose security, hospital, patient, clinical, laboratory, finance and common. Keep the migration grants. In Auth settings enable email and password login, disable public signups, require at least eight characters and keep throttling enabled. The temporary credential expires in 72 hours and requires first-login setup.
 
-Receptionist patient registration/lookup, encounter queues, read-only bed
-availability, admissions, billing and print records use live repositories.
-Insurance navigation is hidden in Reception and Admin. Reception
-can read its own print history after migration 015. Migration 016 registers
-patients and visits together and reserves the selected bed for inpatients.
-Reception can collect partial payments and record refunds in the Cashier tab.
-Admins can map effective fees to lab tests and procedure checklists. Migration 017 lets lab staff work a shared queue
-through validated result submission and server-attributed alert acknowledgement.
-Consultant encounter,
-prescription, lab-order/result, fee/room and document screens are connected to
-the database; Laboratory queue, result entry, reports and critical alerts are
-also database-backed. None of these integrations replaces end-to-end testing
-against a migrated Supabase test project.
+The seven staff functions are already deployed. The handlers support a dedicated HMS_SUPABASE_SECRET_KEY or the project-provided server credential. Keep both outside Flutter. Bootstrap applies to an empty installation only. Shell environment variables and the default CLI link on this machine can refer to other projects. Always verify a target before using the CLI.
 
-## Verification checklist
+The seven functions are create-staff, reset-password, rename-staff, set-staff-status, delete-staff, complete-first-login and change-own-password. Each verifies the caller in the handler. Deploy all together with supabase/config.toml and the shared helper.
 
-Run `npm ci` and `npm run test:db` for the disposable database suite.
-The runner applies all migrations and runs each SQL regression under
-`guide/implement`. It also plans the guide's diagnostic queries against the
-migrated catalog. On Node 24 or newer, `npm run test:edge` runs the five
-Edge Function handlers with synthetic Supabase responses. Run `flutter test`
-and `flutter analyze` for the app.
+Bootstrap creates an initial admin only if no administrator profile exists. Run it in a private interactive terminal. Copy the generated one-time password immediately and complete first login within 72 hours. Rerunning leaves existing administrators unchanged.
 
-- [ ] Sign in as `admin` with the one-time bootstrap password and change it.
-- [ ] Create a Receptionist from User & Staff Accounts, then sign in as them.
-- [ ] Reset a staff password and require a password change at next sign-in.
-- [ ] Disable the Receptionist and verify sign-in is denied; re-enable afterward.
-- [ ] Verify a Receptionist cannot read admin-only records or delete an
-      insurance claim.
-- [ ] For each connected module, add/edit/delete a record and confirm it remains
-      after restarting the app.
-- [ ] Configure wards, room wings, beds and linked Medical Officer doctor
-      profiles before testing inpatient workflows.
-- [ ] Verify ordinary Nurses cannot create Head Nurse requests or approve
-      medication/lab orders; verify Head Nurses can request but not approve.
-- [ ] Verify Consultants and assigned Medical Officers can approve/reject
-      requests, and approved lab requests appear in the Laboratory queue.
-- [ ] Verify nursing fluid entries and medication administration outcomes are
-      append-only and visible to authorized clinical staff.
-- [ ] Sign in with each supported role and verify role-specific routing.
-- [ ] Run `flutter analyze lib test` and `flutter test` from the project root.
+In Staff and Roles, enter the staff details and doctor credentials where applicable. One role is allowed, or receptionist with billing, or nurse with head nurse. The server generates a unique temporary password for every creation and reset. The dialog presents it once. A lost response requires another reset. Reset revokes existing sessions and starts a fresh 72-hour setup window.
+
+Sign in with a username and password. Auth uses a hidden lowercase username@hms.local alias. While setup is pending, application tables are inaccessible. Choose a different unique username of 3 to 30 letters, digits, dots, underscores or hyphens. The names admin, root, system and support are reserved. Confirm a new password distinct from the username, the initial password and the new username followed by 123. Successful setup ends sessions and returns to sign-in. After setup only an administrator may rename the account. Pending accounts must complete setup before a separate rename. Normal password changes use Change password in the workspace. Expired credentials require an administrator reset.
+
+See the [staff checklist](docs/STAFF_STAGING.md) and [recorded outcomes](docs/itrations/10.md).
+
+Copy `.env.example` to an ignored `.env.flutter` and set only:
+
+```dotenv
+SUPABASE_URL=https://YOUR-NEW-PROJECT.supabase.co
+SUPABASE_PUBLISHABLE_KEY=YOUR-NEW-PUBLISHABLE-KEY
+HMS_SCHEMA_VERSION=staff_v2
+```
+
+```powershell
+flutter run -d chrome --dart-define-from-file=.env.flutter
+```
+
+The schema marker prevents an old two-value configuration from silently starting the redesigned app. It does not validate the installed database. The owner-only `.env` contains the server secret. Never pass `.env`, `hms_secrets.env`, or a server secret to Flutter. Use `.env.flutter` for public configuration only. See [the database audit](docs/DATABASE_AUDIT.md) before deployment.
+
+## Local verification
+
+Use the Flutter SDK required by `pubspec.yaml` and Node.js 24 or newer for the Edge Function test runner.
+
+```powershell
+npm ci
+npm run test:restore
+npm run test:edge
+npm run test:chrome
+flutter analyze
+flutter test --no-pub --reporter expanded
+flutter build web --release --no-pub
+```
+
+Database tests apply all seventeen migrations to disposable PGlite storage. A minimal Auth/Storage catalog exercises RLS; no real Supabase project is contacted. Coverage includes patient intake, queue/admission rules, bed collisions, assignment revocation, clinical immutability, allergy recording, separate lab verification, critical escalation, exact cash amounts, advances, audit privacy, and private file policies. Edge tests mock network responses. Flutter tests cover all role layouts on phone/desktop, report pagination and failure gating, retry identity, date validation, and stale responses.
+
+Real concurrent requests, Supabase Auth/Storage/PostgREST behavior, printing and backups still require staging acceptance. See [the implementation plan](docs/IMPLEMENTATION_PLAN.md) for completed scope and the remaining database/staging acceptance gates.
+
+## Database hardening (15 December 2026)
+
+The local migration set implements the approved database decisions. [F01-F22 fix/test mapping](docs/DATABASE_FIXES.md) records regression coverage; [schema_contract.json](docs/schema_contract.json) and [SCHEMA_CONSTRAINTS.json](docs/SCHEMA_CONSTRAINTS.json) describe all 33 tables (the prior 31 plus restricted clinical history and yearly MR counters), including 89 RESTRICT foreign keys. Hosted staging preserves its pre-existing foreign keys. The [current verification](docs/VERIFICATION_2026-12-21.md) explains the counts.
+
+Receptionist and Billing may both collect cash. Inpatient encounters are created by a doctor's admission approval on an OPD/emergency visit; reception then reserves and occupies a bed. Bed charges use actual occupancy, one maximum rate per patient per Karachi calendar day, including the discharge day. Reserved time is free. A day's charge becomes invoiceable after Karachi midnight, when its maximum across transfers/readmissions is final; discharge-day settlement can therefore require next-day billing.
+
+The [escalation job](supabase/CRITICAL_ESCALATION_CRON.sql) is active on staging. The [manual acceptance guide](docs/DATABASE_CONCURRENCY.md) also covers load testing and hosted recovery.

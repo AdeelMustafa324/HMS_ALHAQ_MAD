@@ -1,27 +1,13 @@
-// Admin-only password reset via Supabase Auth; password values are never logged.
-import {
-  handleRequest,
-  jsonResponse,
-  requiredString,
-  requiredPassword,
-} from "../_shared/admin_auth.ts";
-
-Deno.serve((request) =>
-  handleRequest(request, async ({ adminClient }, body) => {
-    const staffId = requiredString(body, "staff_id", 64);
-    const password = requiredPassword(body);
-
-    const { error: updateError } = await adminClient.auth.admin.updateUserById(staffId, {
-      password,
-    });
-    if (updateError) return jsonResponse(400, { error: updateError.message });
-
-    const { error: profileError } = await adminClient
-      .from("staff_profiles")
-      .update({ must_change_password: true })
-      .eq("id", staffId);
-    if (profileError) return jsonResponse(400, { error: profileError.message });
-
-    return jsonResponse(200, { success: true });
-  })
-);
+import {oneTimePassword} from "../_shared/one_time_password.mjs";
+import {handleRequest,jsonResponse,requiredString,targetName,temporary} from "../_shared/admin_auth.ts";
+Deno.serve(request=>handleRequest(request,async(ctx,body)=>{
+ const id=requiredString(body,"staff_id",64);
+ if(id===ctx.actorId) return jsonResponse(400,{error:"Ask another administrator to manage your own login."});
+ const username=await targetName(ctx,id);
+ const password=oneTimePassword();
+ const {error}=await ctx.adminClient.auth.admin.updateUserById(id,{
+  password,app_metadata:{...temporary(),hms_event:{action:"reset",actor:ctx.actorId,username,previous:username}}
+ });
+ return error?jsonResponse(409,{error:"Reset failed. Refresh staff and retry."}):
+  jsonResponse(200,{username,one_time_password:password});
+}));

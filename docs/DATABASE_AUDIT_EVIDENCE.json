@@ -1,0 +1,97 @@
+{
+  "scope": "Local PGlite regression results; no hosted execution",
+  "findings": [
+    {
+      "name": "A01_all_foreign_keys_and_orphan_diagnostics",
+      "status": "PASS"
+    },
+    {
+      "name": "A02_nonexistent_references_rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "A03_history_and_active_assignment_protect_staff",
+      "status": "PASS"
+    },
+    {
+      "name": "A04_role_combinations_and_assignment_isolation",
+      "status": "PASS"
+    },
+    {
+      "name": "A05_billing_projection_has_no_clinical_contents",
+      "status": "PASS"
+    },
+    {
+      "name": "A06_all_triage_colors_and_OPD_assignment",
+      "status": "PASS"
+    },
+    {
+      "name": "A07_void_replacement_and_draft_line_removal",
+      "status": "PASS"
+    },
+    {
+      "name": "A08_one_patient_day_maximum_occupied_rate",
+      "status": "PASS"
+    },
+    {
+      "name": "A09_restricted_reason_history",
+      "status": "PASS"
+    },
+    {
+      "name": "A10_conditional_NULL_reasons_and_actual_dose",
+      "status": "PASS"
+    },
+    {
+      "name": "A11_lab_document_policy_matches_storage",
+      "status": "PASS"
+    },
+    {
+      "name": "A12_controlled_values_and_structural_history",
+      "status": "PASS"
+    },
+    {
+      "name": "A13_cross_department_transfer_rejected_without_loss",
+      "status": "PASS"
+    },
+    {
+      "name": "A14_fields_roundtrip_and_invalid_values",
+      "status": "PASS"
+    },
+    {
+      "name": "B01_entered_in_error_retains_original_and_reason",
+      "status": "PASS"
+    },
+    {
+      "name": "B02_lab_snapshot_reuse_and_explicit_replacement",
+      "status": "PASS"
+    },
+    {
+      "name": "B03_critical_fallback_and_ack_resolves_escalations",
+      "status": "PASS"
+    },
+    {
+      "name": "B04_doctor_followup_availability_and_cash_authority",
+      "status": "PASS"
+    },
+    {
+      "name": "B05_admission_details_counter_and_header_completion",
+      "status": "PASS"
+    },
+    {
+      "name": "B06_objects_links_and_invoice_source_validation",
+      "status": "PASS"
+    },
+    {
+      "name": "B07_cross_table_links_and_issued_line_integrity",
+      "status": "PASS"
+    },
+    {
+      "name": "B08_catalog_privileges_and_complete_value_roundtrip",
+      "status": "PASS"
+    },
+    {
+      "name": "B09_department_transfer_and_history_ownership",
+      "status": "PASS"
+    }
+  ]
+}

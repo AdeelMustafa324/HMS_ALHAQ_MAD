@@ -1,0 +1,1623 @@
+{
+  "clinical.clinical_notes": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "author_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "note_type",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "content",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "diagnosis_data",
+      "jsonb",
+      "NULL"
+    ],
+    [
+      "recipient_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "accepted_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "signed_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "previous_note_id",
+      "uuid",
+      "FK → clinical.clinical_notes.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ]
+  ],
+  "clinical.clinical_order_items": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "order_id",
+      "uuid",
+      "FK → clinical.clinical_orders.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "service_id",
+      "uuid",
+      "FK → hospital.services.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "assigned_to",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "instructions",
+      "text",
+      "NULL"
+    ],
+    [
+      "dose",
+      "text",
+      "NULL"
+    ],
+    [
+      "route",
+      "text",
+      "NULL"
+    ],
+    [
+      "frequency",
+      "text",
+      "NULL"
+    ],
+    [
+      "duration",
+      "text",
+      "NULL"
+    ],
+    [
+      "quantity",
+      "numeric",
+      "NULL"
+    ],
+    [
+      "scheduled_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "performed_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "performed_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "medication_name",
+      "text",
+      "NULL"
+    ]
+  ],
+  "clinical.clinical_orders": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "ordered_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "reviewer_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "order_type",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "priority",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "signed_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "previous_order_id",
+      "uuid",
+      "FK → clinical.clinical_orders.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "amendment_reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "stop_reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "stopped_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "stopped_at",
+      "timestamp with time zone",
+      "NULL"
+    ]
+  ],
+  "clinical.encounter_history": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "actor_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "action",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "reason",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "before_ids",
+      "jsonb",
+      "NOT NULL; DEFAULT '{}'::jsonb"
+    ],
+    [
+      "after_ids",
+      "jsonb",
+      "NOT NULL; DEFAULT '{}'::jsonb"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ]
+  ],
+  "clinical.medication_administrations": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "order_item_id",
+      "uuid",
+      "UQ; FK → clinical.clinical_order_items.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "nurse_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "scheduled_at",
+      "timestamp with time zone",
+      "UQ; NOT NULL"
+    ],
+    [
+      "administered_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "dose",
+      "text",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "recorded_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "entered_in_error_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "entered_in_error_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "correction_reason",
+      "text",
+      "NULL"
+    ]
+  ],
+  "clinical.medication_schedules": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "order_item_id",
+      "uuid",
+      "UQ; FK → clinical.clinical_order_items.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "starts_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "ends_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "interval_minutes",
+      "integer",
+      "NOT NULL"
+    ],
+    [
+      "created_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ]
+  ],
+  "clinical.vital_signs": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "recorded_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "recorded_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "bp_systolic",
+      "integer",
+      "NULL"
+    ],
+    [
+      "bp_diastolic",
+      "integer",
+      "NULL"
+    ],
+    [
+      "temperature",
+      "numeric",
+      "NULL"
+    ],
+    [
+      "pulse",
+      "integer",
+      "NULL"
+    ],
+    [
+      "spo2",
+      "numeric",
+      "NULL"
+    ],
+    [
+      "respiratory_rate",
+      "integer",
+      "NULL"
+    ],
+    [
+      "pain_score",
+      "integer",
+      "NULL"
+    ],
+    [
+      "consciousness",
+      "text",
+      "NULL"
+    ],
+    [
+      "triage_priority",
+      "text",
+      "NULL"
+    ],
+    [
+      "weight_kg",
+      "numeric",
+      "NULL"
+    ],
+    [
+      "entered_in_error_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "entered_in_error_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "correction_reason",
+      "text",
+      "NULL"
+    ]
+  ],
+  "common.diagnostic_reviews": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "lab_result_id",
+      "uuid",
+      "FK → laboratory.lab_results.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "reviewed_by",
+      "uuid",
+      "FK → security.doctors.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "action",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "reviewed_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "followup_owner_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ]
+  ],
+  "common.notifications": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "user_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "lab_result_id",
+      "uuid",
+      "FK → laboratory.lab_results.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "type",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "message",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "read_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "acknowledged_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ]
+  ],
+  "common.patient_documents": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "order_item_id",
+      "uuid",
+      "FK → clinical.clinical_order_items.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "lab_result_id",
+      "uuid",
+      "FK → laboratory.lab_results.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "document_type",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "file_path",
+      "text",
+      "UQ; NOT NULL"
+    ],
+    [
+      "uploaded_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "released_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "uploaded_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ]
+  ],
+  "common.staff_messages": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "sender_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "recipient_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "message",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "read_at",
+      "timestamp with time zone",
+      "NULL"
+    ]
+  ],
+  "finance.invoice_items": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "invoice_id",
+      "uuid",
+      "FK → finance.invoices.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "service_id",
+      "uuid",
+      "FK → hospital.services.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "order_item_id",
+      "uuid",
+      "FK → clinical.clinical_order_items.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "bed_allocation_id",
+      "uuid",
+      "FK → patient.bed_allocations.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "charge_date",
+      "date",
+      "NOT NULL"
+    ],
+    [
+      "description",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "quantity",
+      "numeric",
+      "NOT NULL"
+    ],
+    [
+      "unit_price",
+      "numeric(14,2)",
+      "NOT NULL"
+    ],
+    [
+      "discount",
+      "numeric(14,2)",
+      "NOT NULL"
+    ],
+    [
+      "tax",
+      "numeric(14,2)",
+      "NOT NULL"
+    ],
+    [
+      "claim_key",
+      "text",
+      "NULL"
+    ],
+    [
+      "active_claim",
+      "boolean",
+      "NOT NULL; DEFAULT true"
+    ]
+  ],
+  "finance.invoices": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "invoice_number",
+      "text",
+      "UQ; NOT NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "issued_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "issued_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "created_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ]
+  ],
+  "finance.payment_allocations": [
+    [
+      "payment_id",
+      "uuid",
+      "PK (composite); FK → finance.payments.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "invoice_id",
+      "uuid",
+      "PK (composite); FK → finance.invoices.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "amount",
+      "numeric(14,2)",
+      "NOT NULL"
+    ]
+  ],
+  "finance.payments": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "patient_id",
+      "uuid",
+      "FK → patient.patients.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "amount",
+      "numeric(14,2)",
+      "NOT NULL"
+    ],
+    [
+      "method",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "reference",
+      "text",
+      "NULL"
+    ],
+    [
+      "received_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "paid_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "receipt_number",
+      "text",
+      "UQ; NOT NULL"
+    ]
+  ],
+  "hospital.beds": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "room_id",
+      "uuid",
+      "FK → hospital.rooms.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "bed_number",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "operational_status",
+      "text",
+      "NOT NULL"
+    ]
+  ],
+  "hospital.departments": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "name",
+      "text",
+      "UQ; NOT NULL"
+    ],
+    [
+      "code",
+      "text",
+      "UQ; NOT NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "department_type",
+      "text",
+      "NOT NULL; DEFAULT 'clinical'::text"
+    ]
+  ],
+  "hospital.nurse_ward_memberships": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "nurse_id",
+      "uuid",
+      "UQ; FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "ward_id",
+      "uuid",
+      "UQ; FK → hospital.wards.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "assigned_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "updated_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ]
+  ],
+  "hospital.rooms": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "ward_id",
+      "uuid",
+      "FK → hospital.wards.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "room_number",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "category",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "daily_rate",
+      "numeric(14,2)",
+      "NOT NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "bed_capacity",
+      "integer",
+      "NOT NULL; DEFAULT 4"
+    ]
+  ],
+  "hospital.services": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "department_id",
+      "uuid",
+      "FK → hospital.departments.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "name",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "code",
+      "text",
+      "UQ; NOT NULL"
+    ],
+    [
+      "type",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "price",
+      "numeric(14,2)",
+      "NOT NULL"
+    ],
+    [
+      "test_config",
+      "jsonb",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ]
+  ],
+  "hospital.wards": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "department_id",
+      "uuid",
+      "FK → hospital.departments.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "name",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "head_nurse_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ]
+  ],
+  "laboratory.lab_result_values": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "result_id",
+      "uuid",
+      "FK → laboratory.lab_results.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "component_code",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "component_name",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "value",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "unit",
+      "text",
+      "NULL"
+    ],
+    [
+      "reference_range",
+      "text",
+      "NULL"
+    ],
+    [
+      "flag",
+      "text",
+      "NULL"
+    ],
+    [
+      "automatic_flag",
+      "text",
+      "NULL"
+    ],
+    [
+      "override_reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "overridden_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "overridden_at",
+      "timestamp with time zone",
+      "NULL"
+    ]
+  ],
+  "laboratory.lab_results": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "order_item_id",
+      "uuid",
+      "FK → clinical.clinical_order_items.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "specimen_id",
+      "uuid",
+      "FK → laboratory.lab_specimens.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "version_number",
+      "integer",
+      "NOT NULL"
+    ],
+    [
+      "previous_result_id",
+      "uuid",
+      "FK → laboratory.lab_results.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "entered_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "verified_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "verified_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "released_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "amendment_reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "test_definition",
+      "jsonb",
+      "NOT NULL; DEFAULT '{}'::jsonb"
+    ],
+    [
+      "definition_change_reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "released_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ]
+  ],
+  "laboratory.lab_specimens": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "order_item_id",
+      "uuid",
+      "FK → clinical.clinical_order_items.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "barcode",
+      "text",
+      "UQ; NOT NULL"
+    ],
+    [
+      "specimen_type",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "collected_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "collected_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "received_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "received_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "rejection_reason",
+      "text",
+      "NULL"
+    ]
+  ],
+  "patient.appointments": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "patient_id",
+      "uuid",
+      "FK → patient.patients.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "doctor_id",
+      "uuid",
+      "FK → security.doctors.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "service_id",
+      "uuid",
+      "FK → hospital.services.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "scheduled_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "end_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "booked_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ]
+  ],
+  "patient.bed_allocations": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "bed_id",
+      "uuid",
+      "FK → hospital.beds.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "start_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "end_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "allocated_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "daily_rate",
+      "numeric(14,2)",
+      "NOT NULL"
+    ],
+    [
+      "occupied_at",
+      "timestamp with time zone",
+      "NULL"
+    ]
+  ],
+  "patient.encounters": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "patient_id",
+      "uuid",
+      "FK → patient.patients.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "appointment_id",
+      "uuid",
+      "UQ; FK → patient.appointments.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "parent_encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "department_id",
+      "uuid",
+      "FK → hospital.departments.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "doctor_id",
+      "uuid",
+      "FK → security.doctors.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "nurse_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "type",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "token_number",
+      "integer",
+      "NULL"
+    ],
+    [
+      "priority",
+      "text",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "started_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ],
+    [
+      "ended_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "approved_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "approved_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "disposition",
+      "text",
+      "NULL"
+    ],
+    [
+      "registered_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "queue_date",
+      "date",
+      "NULL"
+    ],
+    [
+      "queue_status",
+      "text",
+      "NULL"
+    ],
+    [
+      "queued_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "called_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "consultation_started_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "consultation_ended_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "admission_reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "expected_ward_type",
+      "text",
+      "NULL"
+    ],
+    [
+      "admission_urgency",
+      "text",
+      "NULL"
+    ]
+  ],
+  "patient.mr_counters": [
+    [
+      "year",
+      "integer",
+      "PK; NOT NULL"
+    ],
+    [
+      "sequence",
+      "integer",
+      "NOT NULL"
+    ]
+  ],
+  "patient.patient_allergies": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "patient_id",
+      "uuid",
+      "FK → patient.patients.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "allergen",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "reaction",
+      "text",
+      "NULL"
+    ],
+    [
+      "severity",
+      "text",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "recorded_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "FK → patient.encounters.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "recorded_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "entered_in_error_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "entered_in_error_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "correction_reason",
+      "text",
+      "NULL"
+    ]
+  ],
+  "patient.patients": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "mr_number",
+      "text",
+      "UQ; NOT NULL"
+    ],
+    [
+      "full_name",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "gender",
+      "text",
+      "NULL"
+    ],
+    [
+      "date_of_birth",
+      "date",
+      "NULL"
+    ],
+    [
+      "cnic",
+      "text",
+      "NULL"
+    ],
+    [
+      "phone",
+      "text",
+      "NULL"
+    ],
+    [
+      "address",
+      "text",
+      "NULL"
+    ],
+    [
+      "blood_group",
+      "text",
+      "NULL"
+    ],
+    [
+      "emergency_contact_name",
+      "text",
+      "NULL"
+    ],
+    [
+      "emergency_contact_phone",
+      "text",
+      "NULL"
+    ],
+    [
+      "registered_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "allergy_status",
+      "text",
+      "NOT NULL"
+    ]
+  ],
+  "security.audit_logs": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "user_id",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "action",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "table_name",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "record_key",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "changes",
+      "jsonb",
+      "NOT NULL"
+    ],
+    [
+      "created_at",
+      "timestamp with time zone",
+      "NOT NULL"
+    ]
+  ],
+  "security.doctors": [
+    [
+      "id",
+      "uuid",
+      "PK; FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "specialization",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "qualification",
+      "text",
+      "NULL"
+    ],
+    [
+      "registration_number",
+      "text",
+      "UQ; NOT NULL"
+    ],
+    [
+      "availability_status",
+      "text",
+      "NOT NULL"
+    ]
+  ],
+  "security.profiles": [
+    [
+      "id",
+      "uuid",
+      "PK; FK → auth.users.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "full_name",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "phone",
+      "text",
+      "NULL"
+    ],
+    [
+      "roles",
+      "text[]",
+      "NOT NULL"
+    ],
+    [
+      "department_id",
+      "uuid",
+      "FK → hospital.departments.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "employee_code",
+      "text",
+      "UQ; NULL"
+    ],
+    [
+      "designation",
+      "text",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "username",
+      "text",
+      "NOT NULL"
+    ]
+  ]
+}

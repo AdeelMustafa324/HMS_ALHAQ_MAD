@@ -1,11 +1,11 @@
 {
-    "name": "flutter_application_1",
-    "short_name": "flutter_application_1",
+    "name": "Al-Haq HMS",
+    "short_name": "Al-Haq HMS",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Al-Haq Hospital staff workspace for visits, clinical care, laboratory and billing.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

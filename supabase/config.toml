@@ -1,3 +1,12 @@
+# Only the HMS schemas and staff account settings are managed here.
+[api]
+schemas = ["public", "graphql_public", "security", "hospital", "patient", "clinical", "laboratory", "finance", "common"]
+
+[auth]
+enable_signup = false
+enable_anonymous_sign_ins = false
+minimum_password_length = 8
+
 [functions.change-own-password]
 verify_jwt = false
 
@@ -11,4 +20,10 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.set-staff-status]
+verify_jwt = false
+
+[functions.complete-first-login]
+verify_jwt = false
+
+[functions.rename-staff]
 verify_jwt = false

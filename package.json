@@ -1,12 +1,25 @@
 {
+  "type": "module",
   "scripts": {
     "test:db": "node scripts/test_database.mjs",
-    "test:edge": "node --test scripts/test_edge.mjs"
+    "test:edge": "node --test scripts/test_edge.mjs",
+    "test:restore": "node scripts/test_database.mjs --restore",
+    "test:chrome": "powershell.exe -NoProfile -File scripts/test_chrome.ps1",
+    "test:staging": "node scripts/demo_smoke.mjs",
+    "test:workspaces": "flutter test --no-pub tool/export_workspace_test.dart --reporter expanded && node scripts/check_workspaces.mjs",
+    "test:roles:local": "flutter test --no-pub tool/export_workspace_test.dart --reporter expanded && node scripts/test_role_validation.mjs",
+    "test:web": "node scripts/web_roles.mjs --pages",
+    "practice:build": "flutter build web --release --no-pub --no-wasm-dry-run --no-web-resources-cdn --output=build/practice-web --dart-define=SUPABASE_URL=http://127.0.0.1:5238 --dart-define=SUPABASE_PUBLISHABLE_KEY=local-practice --dart-define=HMS_SCHEMA_VERSION=staff_v2 --dart-define=HMS_PRACTICE=true",
+    "test:practice": "flutter test --no-pub tool/export_workspace_test.dart --reporter expanded && node scripts/test_practice.mjs",
+    "practice": "node scripts/practice_server.mjs",
+    "web": "node scripts/serve_web.mjs",
+    "build:web": "powershell.exe -NoProfile -File scripts/build_web.ps1"
   },
   "dependencies": {
     "@supabase/server": "^1.9.2"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.1"
+    "@electric-sql/pglite": "0.6.1",
+    "playwright-core": "^1.66.1"
   }
 }

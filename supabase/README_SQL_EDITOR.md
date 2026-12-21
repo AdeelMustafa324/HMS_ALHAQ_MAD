@@ -1,123 +1,53 @@
-# Apply the HMS schema in a new Supabase test project
+# New database setup and SQL review
 
-This script is for a **new, disposable test project only**. It creates the HMS
-tables, indexes, policies, triggers, and summary views. It does not create an
-Auth user or seed a password.
+Status update, 15 December 2026: the owner reports migrations 100-108 completed in Supabase SQL Editor. The reviewing agent reran local tests only. Start with [POST_MIGRATION_CHECK.sql](../docs/POST_MIGRATION_CHECK.sql) and [PROJECT_REVIEW.md](../docs/PROJECT_REVIEW.md); do not replay the fresh-install set. The setup sequence below remains reference for a new installation. The old app and SQL are preserved under `legacy/`; do not apply that SQL to the redesigned database.
 
-1. Create a new Supabase project and open **SQL Editor**.
-2. Open `supabase/all_migrations.sql` in this repository and copy its complete
-   contents into a new SQL Editor query.
-3. Run the query once. Do not also run migrations `001`–`006`; they are the
-   source sections already combined into the script.
-4. Run `supabase/migrations/007_consultant_encounter_isolation.sql` after the
-   base schema to apply consultant ownership policies and clinical records.
-5. Run `supabase/migrations/008_laboratory_queue_results.sql` after migration
-   007 to enable the shared laboratory queue and database-validated result
-   writes.
-6. Run `supabase/migrations/009_doctor_account_linking.sql` to enforce
-   consultant-to-doctor links and add optional doctor registry fields.
-7. Run `supabase/migrations/010_clinical_staff_accounts.sql` to add clinical
-   staff account roles, ward/room/department assignments and administrator RLS.
-8. Run `supabase/migrations/011_clinical_care_workflows.sql` to add
-   assignment-scoped inpatient charting, medication administration records,
-   Head Nurse requests, and prescriber review/order creation.
-9. Run `supabase/migrations/012_doctor_records_and_weekly_shifts.sql` to add
-   private doctor identifiers/licence storage, recurring weekly staff shifts,
-   and Medical Officer doctor-account linking.
-10. Review the SQL Editor result for errors before using the schema.
-11. Run `supabase/migrations/013_ward_capacity_setup.sql` to add the Admin ward
-    capacity form, room/bed generation, and per-bed daily fees.
-12. Run `supabase/migrations/014_nurse_bed_ranges_and_head_nurse_ward.sql` to
-    require inclusive ward-wide bed ranges for active Nurses and enforce one
-    active Head Nurse assignment per ward. Resolve duplicate active Head Nurse
-    assignments first; the migration does not delete staff assignments.
-13. Before applying audit fixes, run the read-only queries in
-    `guide/11_DIAGNOSTIC_SQL.txt` on the test project. Review duplicate CNICs,
-    admission/visit mismatches and legacy phone/ID formats. Migration 015
-    accepts blank, 13-digit or fully dashed CNICs and Pakistani mobile numbers
-    beginning with 03, 923 or +923. Resolve other formats with the record owner.
-14. Run `supabase/migrations/015_patient_identity_and_admissions.sql`. It
-    canonicalizes recognized identifiers, validates admission ownership,
-    protects encounter history, and grants reception access to its own prints.
-    A validation failure rolls back the entire file.
-15. Run `supabase/migrations/016_atomic_patient_registration.sql` before using
-    the updated registration form. It saves the patient, encounter and selected
-    inpatient bed in one transaction and returns the MR number and OPD token.
-16. Run `supabase/migrations/017_lab_writes_and_clinical_audit.sql` before
-    using the updated Laboratory alert screen. It closes direct Lab-role writes,
-    serializes result submission, and audits changes to clinical and staffing
-    tables added after migration 006.
-17. Run `018_invoice_settlement.sql` from the migrations folder. Reconcile
-    legacy totals, statuses and completed payments first. The cashier records
-    refunds as negative ledger entries so net revenue includes reversals.
-18. Run `019_reception_queue_and_validation.sql`. Review legacy ward layouts,
-    non-finite vitals and closure dates first. Existing cancellation timestamps
-    move from discharged_at to cancelled_at. Earlier closure actors are unknown.
-19. Run `020_service_invoice_items.sql`. Review historical invoice line sums
-    first. Configure active fee schedules for lab tests and procedure checklists
-    in Admin. Only new billable events with effective configured prices generate
-    charges. Historical services and unpriced events require reconciliation.
+Read [RUN_ORDER.md](RUN_ORDER.md) for each file's purpose, risks, verification SQL and rollback note. The complete fresh-install set is 100-109; run all ten before bootstrapping staff or exposing the API.
 
-Before migration 014, check for duplicate active Head Nurse ward assignments:
+## Current onboarding update
 
-```sql
-select ward_id, count(*) as active_head_nurse_assignments
-from public.clinical_staff_assignments
-where assignment_role = 'head_nurse'
-  and is_active
-group by ward_id
-having count(*) > 1;
-```
+For a fresh installation include 109 after 108. For the existing project use the [maintenance instructions](RUN_ORDER.md) and apply only 109 for onboarding. The [current README](../README.md) supersedes the five-function deployment and manual profile-creation instructions below. Deploy seven functions including complete-first-login and rename-staff. Migration 109 provisions profiles within the Auth transaction.
 
-No rows means there are no duplicates. A migration statement that succeeds
-without returning rows is also expected; DDL statements do not return data.
+## Review each file before applying
 
-The script seeds the role names and the eight lab test names already present in
-the app. Lab parameter reference and critical ranges are intentionally unseeded
-and require clinical verification.
+| Order | File | Changes |
+|---|---|---|
+| 1 | `migrations/100_new_schema_contract.sql` | Baseline tables in seven schemas, owner-approved username/staff messages, foreign keys, status checks, uniqueness and RLS enabled. Compare against `docs/schema_contract.json` and the actual new database first. |
+| 2 | `migrations/101_access_and_integrity.sql` | Active-account/password helpers, role/assignment read policies, immutable-record triggers and audit events. Clinical/patient/lab/message audit contents are redacted so administrators cannot read them indirectly. |
+| 3 | `migrations/102_workflow_commands.sql` | Transactional commands for setup, patients, queues, beds, notes, allergies, handovers, orders, laboratory, cash, invoices, notifications and documents. Retries reuse audit request IDs. |
+| 4 | `migrations/103_read_models_and_rpc.sql` | Security-invoker boards, nursing tasks, critical-first notification views, counts, invoice dues, RPC wrappers and explicit grants. Defines the critical escalation function. |
+| 5 | `migrations/104_staff_provisioning.sql` | Service-only atomic profile/doctor provisioning and deletion of unused staff subject to RESTRICT history checks. |
+| 6 | `migrations/105_private_storage.sql` | Private `patient-documents` bucket, 10 MB PDF/JPEG/PNG limits and assignment-based insert/read policies. No app overwrite/delete policy. |
+| 7 | `migrations/106_completion_workflows.sql` | Explicit order amendment/stop fields, medication schedules, nurse ward membership, flag override provenance, caller-RLS search, consultation charges and slip auditing. Wraps the original dispatcher; no live deployment. |
+| 8 | `migrations/107_history_and_dashboards.sql` | Assignment-scoped clinical timelines, aggregate ward/KPI summaries, readable order selection and medication schedule review views. |
+| 9 | `migrations/108_database_hardening.sql` | Final constraints, restricted history, corrections, roles, critical fallback, charge claims/tariff, counters, indexes, document parity and serialized command wrapper. |
 
-Migration 010 adds Nurse, Head Nurse and Medical Officer accounts to
-`staff_profiles`. Deploy the updated `create-staff` Edge Function before
-creating these accounts. Nurse accounts require an active Head Nurse assignment
-that covers the nurse's scope; create the Head Nurse and ward assignment first.
-Migration 011 requires rooms to be linked to wards; use the Admin Wards and
-Rooms pages to configure ward, room, and wing data. Active inpatient records
-must have an active admission linked to the encounter. Medical Officers need an
-active doctor profile in their assigned department before they can approve
-medication or lab requests. Nursing chart entries are append-only. A Head
-Nurse's medication-change request is not a prescription until a Consultant or
-assigned Medical Officer approves it.
-Migration 012 creates the private `doctor-licenses` Storage bucket. It also
-requires deploying the updated `create-staff` Edge Function so new clinical
-accounts can save recurring shifts. The migration requests a PostgREST schema
-cache reload; if Admin still reports missing relationships or functions, run
-`NOTIFY pgrst, 'reload schema';` in SQL Editor and refresh the app.
+These drafts were revised during the continuation. If earlier versions have already been applied, compare installed functions/policies first and prepare a reviewed incremental change. Do not replay the entire set blindly: policy creation is deliberately not an automatic replacement of existing policies. `CREATE TABLE IF NOT EXISTS` also does not repair incompatible columns or constraints.
 
-Migration 013 lets an Admin create a General ward with 1–50 beds, or a Room
-Ward with 1–10 rooms and one or two beds per room. It stores a daily fee on
-each bed and creates the ward, rooms, and beds in one database transaction.
-General ward beds are grouped under a system-created capacity room because
-the existing admission schema associates beds with rooms. Active staff,
-including receptionists and consultants, retain the existing read access to
-wards, rooms, and beds; admissions remain restricted by their existing role
-policies. An active admission snapshots its selected bed's daily fee. On
-discharge, a separate unpaid invoice is created with one item for the
-inclusive Asia/Karachi calendar days of the stay (minimum one day). The
-Receptionist Billing & Invoice view displays the generated itemized charge.
-Migration 014 records ordered bed-range endpoints for Nurse assignments across
-rooms in a ward, rejects overlapping active Nurse ranges, and limits each ward
-to one active Head Nurse. Update existing active Nurse assignments with a
-start/end range in Clinical Staff Management after applying the migration. If
-legacy ward-wide Nurse assignments overlap, temporarily deactivate them, set
-non-overlapping ranges, then reactivate them. To replace a ward's Head Nurse,
-temporarily deactivate its Nurse assignments, deactivate the current Head
-Nurse assignment, add the replacement, then reactivate the Nurses with the
-replacement selected.
+## Connection sequence
 
-Do not paste any service-role or secret API key into this script. The SQL Editor
-executes with database-owner privileges. Verify role-specific RLS using an
-authenticated test client with a receptionist account; a SQL Editor query is
-not a valid receptionist RLS test.
+1. Compare the existing new schema with the reference contract. Review each SQL file, then apply it in dependency order using the new staging project's SQL Editor. Keep its results for the integration audit.
+2. Verify every application table has RLS enabled and inspect existing policies. Expose the seven schemas in API settings only after the reviewed permissions are in place. No application access is granted to `anon`.
+3. Deploy `complete-first-login`, `rename-staff`, `create-staff`, `reset-password`, `set-staff-status`, `delete-staff` and `change-own-password`. Configure `HMS_SUPABASE_SECRET_KEY` only on the server. Each handler validates the Auth token and active profile; admin operations also require the password-change gate to be cleared.
+4. Bootstrap the administrator, sign in and change its temporary password. Configure departments and active staff, then doctors, wards, rooms, beds, nurse ward memberships, services and approved lab test components. A separate lab user must verify/release a result.
+5. Configure the three public Flutter values shown in the root README and run the staging acceptance checklist in `docs/IMPLEMENTATION_PLAN.md`.
+6. After reviewing scheduler access, review and run `CRITICAL_ESCALATION_CRON.sql` to schedule `common.escalate_critical_results()` every minute in the staging project. It alerts eligible lab users after 15 minutes without acknowledgment. The SQL drafts do not install a scheduler; creating the function alone does not run escalation.
 
-This project has not been configured or migrated by this repository. Do not run
-this script against a production database.
+The app refreshes records every 30 seconds, with manual refresh and retry. Notifications are sorted with pending critical alerts first, and reading one does not acknowledge it.
+
+## What the local tests establish
+
+`npm run test:db` applies all nine migrations to a disposable PGlite database. Minimal `auth` and `storage` catalogs support permission checks but do not emulate the Supabase services. Tests check sequential collision rejection, not two real simultaneous sessions. Validate concurrency, function invocation, private upload/signed URLs, password resets, account deactivation and reconnect against the new staging project before production.
+
+Clinical audit rows retain actor, action, table, key and field names without clinical values. Command audit rows retain the retry fingerprint and result; clinical/patient/lab/common free-text reasons are not exposed in the administrator audit log. This intentionally avoids providing administrators with clinical content through audit details.
+
+
+## Feature extension review notes
+
+Migration 106 renames the original internal dispatcher to `execute_command_v1` and installs the wrapper. It is not intended to be replayed. Review/apply it once after 100-105. If any previous draft has already been applied, compare versions first; the immutable-order guard in 101 now allows only status/stop-provenance changes to signed orders. Never skip that guard update when migrating an existing staging install.
+
+Medication schedules are explicit, fixed intervals with inclusive start/end times. Existing signed medication orders without schedules need clinician review and replacement orders; the software does not infer schedules from free text. Ward membership is backfilled from existing active allocations, then maintained through Admin/Head Nurse controls.
+
+`security.search_records` is SECURITY INVOKER. It only accepts application schemas, quotes identifiers, uses bound search parameters, and retains the caller's table grants and RLS. All new tables have RLS and SELECT-only application grants; writes use the command dispatcher.
+
+Reasons remain recoverable by assigned clinicians in `clinical.encounter_history`. See [the fixed findings](../docs/DATABASE_FIXES.md) and [concurrency acceptance](../docs/DATABASE_CONCURRENCY.md). Both reception and billing collect cash; admission requires doctor approval; bed-day charges use occupied time and the highest patient/day rate, finalized after Karachi midnight.

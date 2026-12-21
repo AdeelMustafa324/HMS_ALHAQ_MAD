@@ -49,3 +49,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Public-only Flutter configuration; server secrets remain in .env
+/.env.flutter
+
+# Local practice database
+/.hms-practice/

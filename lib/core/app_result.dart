@@ -27,3 +27,8 @@ String userFriendlyError(Object error) {
   }
   return 'Something went wrong. Please try again.';
 }
+
+final class IssuedCredentials extends AppSuccess<void> {
+  const IssuedCredentials(this.username, this.password) : super(null);
+  final String username, password;
+}

@@ -1,35 +1,45 @@
-// Authenticated staff identity and database role used for application routing.
 enum UserRole {
   administrator,
-  consultant,
-  laboratory,
   receptionist,
+  doctor,
   nurse,
   headNurse,
-  medicalOfficer,
+  laboratory,
+  billing,
 }
 
 extension UserRoleLabel on UserRole {
+  String get value => switch (this) {
+    UserRole.administrator => 'admin',
+    UserRole.receptionist => 'receptionist',
+    UserRole.doctor => 'doctor',
+    UserRole.nurse => 'nurse',
+    UserRole.headNurse => 'head_nurse',
+    UserRole.laboratory => 'lab',
+    UserRole.billing => 'billing',
+  };
   String get label => switch (this) {
     UserRole.administrator => 'Administrator',
-    UserRole.consultant => 'Consultant',
-    UserRole.laboratory => 'Laboratory',
     UserRole.receptionist => 'Receptionist',
+    UserRole.doctor => 'Doctor',
     UserRole.nurse => 'Nurse',
     UserRole.headNurse => 'Head Nurse',
-    UserRole.medicalOfficer => 'Medical Officer',
+    UserRole.laboratory => 'Laboratory',
+    UserRole.billing => 'Billing',
   };
+  static UserRole? parse(String value) {
+    for (final role in UserRole.values) {
+      if (role.value == value) return role;
+    }
+    return null;
+  }
+}
 
-  static UserRole? parse(String value) => switch (value) {
-    'admin' => UserRole.administrator,
-    'consultant' => UserRole.consultant,
-    'lab' => UserRole.laboratory,
-    'receptionist' => UserRole.receptionist,
-    'nurse' => UserRole.nurse,
-    'head_nurse' => UserRole.headNurse,
-    'medical_officer' => UserRole.medicalOfficer,
-    _ => null,
-  };
+bool validStaffRoles(List<String> roles) {
+  if (roles.length == 1) return UserRoleLabel.parse(roles.single) != null;
+  return roles.length == 2 &&
+      (roles.toSet().containsAll(['receptionist', 'billing']) ||
+          roles.toSet().containsAll(['nurse', 'head_nurse']));
 }
 
 class StaffProfile {
@@ -37,31 +47,44 @@ class StaffProfile {
     required this.id,
     required this.username,
     required this.fullName,
-    required this.role,
+    required this.roles,
     required this.mustChangePassword,
+    this.departmentId,
+    this.designation,
   });
-
-  final String id;
-  final String username;
-  final String fullName;
-  final UserRole role;
+  final String id, username, fullName;
+  final List<UserRole> roles;
   final bool mustChangePassword;
-
-  factory StaffProfile.fromJson(Map<String, dynamic> json) {
-    final role = UserRoleLabel.parse(json['role'] as String? ?? '');
-    if (role == null) {
-      throw const FormatException('The staff account has an unsupported role.');
-    }
+  final String? departmentId, designation;
+  factory StaffProfile.fromJson(
+    Map<String, dynamic> json, {
+    Map<String, dynamic> appMetadata = const {},
+  }) {
     if (json['status'] != 'active') {
-      throw const FormatException('This staff account is disabled.');
+      throw const FormatException(
+        'This staff account is inactive. Contact an administrator.',
+      );
     }
-
+    final values = json['roles'];
+    if (values is! List ||
+        !validStaffRoles(values.whereType<String>().toList()) ||
+        values.any((v) => v is! String)) {
+      throw const FormatException(
+        'This account needs a valid staff role assignment.',
+      );
+    }
+    final roles = values
+        .cast<String>()
+        .map((v) => UserRoleLabel.parse(v)!)
+        .toList();
     return StaffProfile(
       id: json['id'] as String,
       username: json['username'] as String,
       fullName: json['full_name'] as String,
-      role: role,
-      mustChangePassword: json['must_change_password'] as bool? ?? false,
+      roles: List.unmodifiable(roles),
+      mustChangePassword: appMetadata['must_change_password'] == true,
+      departmentId: json['department_id'] as String?,
+      designation: json['designation'] as String?,
     );
   }
 }

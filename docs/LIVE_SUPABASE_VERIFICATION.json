@@ -1,0 +1,251 @@
+{
+  "date": "2026-12-16",
+  "timezone": "Asia/Karachi",
+  "project_host": "wcqupnyrowjovqabocrr.supabase.co",
+  "scope": "Live read-only HTTP health, metadata, function-route and bucket configuration checks. No patient rows, object contents or Auth user records fetched. No remote mutations.",
+  "overall": "BLOCKED",
+  "configuration": {
+    "server_and_public_project_url_match": true,
+    "public_keys_match": true,
+    "schema_marker": "staff_v2"
+  },
+  "auth_health": {
+    "http_status": 200,
+    "result": "PASS"
+  },
+  "public_key_auth_settings": {
+    "http_status": 200,
+    "result": "PASS"
+  },
+  "default_rest_metadata": {
+    "http_status": 200,
+    "advertised_paths": [
+      "/"
+    ]
+  },
+  "schemas": [
+    {
+      "name": "security",
+      "http_status": 406,
+      "code": "PGRST106",
+      "message": "Invalid schema: security",
+      "result": "FAIL"
+    },
+    {
+      "name": "hospital",
+      "http_status": 406,
+      "code": "PGRST106",
+      "message": "Invalid schema: hospital",
+      "result": "FAIL"
+    },
+    {
+      "name": "patient",
+      "http_status": 406,
+      "code": "PGRST106",
+      "message": "Invalid schema: patient",
+      "result": "FAIL"
+    },
+    {
+      "name": "clinical",
+      "http_status": 406,
+      "code": "PGRST106",
+      "message": "Invalid schema: clinical",
+      "result": "FAIL"
+    },
+    {
+      "name": "laboratory",
+      "http_status": 406,
+      "code": "PGRST106",
+      "message": "Invalid schema: laboratory",
+      "result": "FAIL"
+    },
+    {
+      "name": "finance",
+      "http_status": 406,
+      "code": "PGRST106",
+      "message": "Invalid schema: finance",
+      "result": "FAIL"
+    },
+    {
+      "name": "common",
+      "http_status": 406,
+      "code": "PGRST106",
+      "message": "Invalid schema: common",
+      "result": "FAIL"
+    }
+  ],
+  "edge_function_routes": [
+    {
+      "name": "create-staff",
+      "method": "GET",
+      "http_status": 404,
+      "code": "NOT_FOUND",
+      "result": "FAIL"
+    },
+    {
+      "name": "reset-password",
+      "method": "GET",
+      "http_status": 404,
+      "code": "NOT_FOUND",
+      "result": "FAIL"
+    },
+    {
+      "name": "set-staff-status",
+      "method": "GET",
+      "http_status": 404,
+      "code": "NOT_FOUND",
+      "result": "FAIL"
+    },
+    {
+      "name": "delete-staff",
+      "method": "GET",
+      "http_status": 404,
+      "code": "NOT_FOUND",
+      "result": "FAIL"
+    },
+    {
+      "name": "change-own-password",
+      "method": "GET",
+      "http_status": 404,
+      "code": "NOT_FOUND",
+      "result": "FAIL"
+    }
+  ],
+  "patient_document_bucket": {
+    "http_status": 200,
+    "private": true,
+    "file_size_limit": 10485760,
+    "allowed_mime_types": [
+      "application/pdf",
+      "image/jpeg",
+      "image/png"
+    ],
+    "result": "PASS"
+  },
+  "pending": [
+    "Identify 64 excess foreign keys and 13 non-RESTRICT delete actions using FOREIGN_KEY_REVIEW.sql",
+    "Installed column/constraint/policy/trigger comparison",
+    "Authenticated role and RPC behavior",
+    "Edge Function authorization and server-secret configuration",
+    "Storage upload and signed-URL access",
+    "Critical cron installation and successful execution",
+    "Concurrency, load and backup/restore acceptance"
+  ],
+  "sql_access": "No configured direct database connection or management access token was found. API credentials alone do not permit arbitrary catalog SQL.",
+  "sql_editor_summary": {
+    "date": "2026-12-16",
+    "source": "Owner-pasted POST_MIGRATION_CHECK.sql result rows; not executed by the agent",
+    "passed": 16,
+    "failed": 2,
+    "checks": [
+      {
+        "check_name": "application_foreign_keys",
+        "expected": 89,
+        "actual": 153,
+        "passed": false
+      },
+      {
+        "check_name": "application_tables",
+        "expected": 33,
+        "actual": 33,
+        "passed": true
+      },
+      {
+        "check_name": "command_gateways_anon_execute",
+        "expected": 0,
+        "actual": 0,
+        "passed": true
+      },
+      {
+        "check_name": "command_gateways_authenticated_execute",
+        "expected": 7,
+        "actual": 7,
+        "passed": true
+      },
+      {
+        "check_name": "command_gateways_present",
+        "expected": 7,
+        "actual": 7,
+        "passed": true
+      },
+      {
+        "check_name": "foreign_keys_without_RESTRICT_delete",
+        "expected": 0,
+        "actual": 13,
+        "passed": false
+      },
+      {
+        "check_name": "hardening_tables_present",
+        "expected": 2,
+        "actual": 2,
+        "passed": true
+      },
+      {
+        "check_name": "internal_functions_app_execute",
+        "expected": 0,
+        "actual": 0,
+        "passed": true
+      },
+      {
+        "check_name": "internal_functions_present",
+        "expected": 5,
+        "actual": 5,
+        "passed": true
+      },
+      {
+        "check_name": "invoice_created_by_profile_fk",
+        "expected": 1,
+        "actual": 1,
+        "passed": true
+      },
+      {
+        "check_name": "invoice_created_by_required_uuid",
+        "expected": 1,
+        "actual": 1,
+        "passed": true
+      },
+      {
+        "check_name": "patient_document_bucket_configuration",
+        "expected": 1,
+        "actual": 1,
+        "passed": true
+      },
+      {
+        "check_name": "staff_functions_app_execute",
+        "expected": 0,
+        "actual": 0,
+        "passed": true
+      },
+      {
+        "check_name": "staff_functions_present",
+        "expected": 3,
+        "actual": 3,
+        "passed": true
+      },
+      {
+        "check_name": "staff_functions_service_execute",
+        "expected": 3,
+        "actual": 3,
+        "passed": true
+      },
+      {
+        "check_name": "tables_without_RLS",
+        "expected": 0,
+        "actual": 0,
+        "passed": true
+      },
+      {
+        "check_name": "unvalidated_foreign_keys",
+        "expected": 0,
+        "actual": 0,
+        "passed": true
+      },
+      {
+        "check_name": "views_without_security_invoker",
+        "expected": 0,
+        "actual": 0,
+        "passed": true
+      }
+    ]
+  }
+}
