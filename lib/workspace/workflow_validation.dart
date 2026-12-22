@@ -9,6 +9,18 @@ String? validateRoles(List<String> roles) =>
     validStaffRoles(roles) ? null : roleHint;
 
 const _limits = {'low', 'high', 'critical_low', 'critical_high'};
+const _observations = {
+  'bp_systolic',
+  'bp_diastolic',
+  'temperature',
+  'weight_kg',
+  'pulse',
+  'spo2',
+  'respiratory_rate',
+  'pain_score',
+  'consciousness',
+  'triage_priority',
+};
 const _positive = {
   'amount',
   'quantity',
@@ -221,14 +233,25 @@ String? validateField(FormFieldSpec field, String input) {
       !RegExp(r'^[a-zA-Z0-9]').hasMatch(value)) {
     return 'Start the employee code with a letter or digit';
   }
-  if (field.kind == 'diagnoses' &&
-      value
-          .split('\n')
-          .any(
-            (line) =>
-                !RegExp(r'^(primary|secondary):\s*\S').hasMatch(line.trim()),
-          )) {
-    return 'Start each diagnosis with primary: or secondary: and enter its text';
+  if (field.kind == 'diagnoses') {
+    // Saving and reopening inserts a space after each colon.
+    var storedLength = 0;
+    for (final line in value.split('\n')) {
+      final match = RegExp(r'^(primary|secondary):\s*(\S.*)$')
+          .firstMatch(line.trim());
+      if (match == null) {
+        return 'Start each diagnosis with primary: or secondary: and enter its text';
+      }
+      final text = match[2]!;
+      if (RegExp(r'[\r\t]').hasMatch(text)) {
+        return 'Remove tabs and carriage returns inside a diagnosis';
+      }
+      if (storedLength > 0) storedLength++; // Newline between diagnoses.
+      storedLength += match[1]!.length + 2 + text.runes.length;
+    }
+    if (storedLength > fieldLimit(field)) {
+      return 'Keep diagnoses within 32000 characters including spaces after colons';
+    }
   }
   if (field.kind == 'password' && (input.length < 8 || input.length > 128)) {
     return 'Use 8 to 128 characters';
@@ -267,6 +290,9 @@ String? validateField(FormFieldSpec field, String input) {
       return 'Enter a positive value';
     }
     if (field.key == 'spo2' && n > 100) return 'SpO2 cannot exceed 100%';
+    if (field.key == 'pain_score' && n > 10) {
+      return 'Use a pain score from 0 to 10';
+    }
   }
   if (['date', 'datetime'].contains(field.kind)) {
     final pattern = field.kind == 'date'
@@ -361,13 +387,15 @@ String? workflowError(
         return 'Choose a different username.';
       }
     case 'record_vitals':
-      if (!data.entries.any(
-        (e) =>
-            !['id', 'request_id', 'encounter_id'].contains(e.key) &&
-            e.value != null &&
-            e.value.toString().trim().isNotEmpty,
+      if (!_observations.any(
+        (key) => data[key]?.toString().trim().isNotEmpty == true,
       )) {
         return 'Record at least one observation or triage priority.';
+      }
+      final systolic = data['bp_systolic'] as int?;
+      final diastolic = data['bp_diastolic'] as int?;
+      if (systolic != null && diastolic != null && systolic <= diastolic) {
+        return 'Systolic pressure must be higher than diastolic pressure.';
       }
     case 'book_appointment':
       final start = DateTime.parse(data['scheduled_at']);
@@ -383,8 +411,14 @@ String? workflowError(
       if (duration.isNegative) {
         return 'The last dose cannot precede the first dose.';
       }
-      if (duration.inSeconds > (data['interval_minutes'] as int) * 60 * 10000) {
+      final minutes = data['interval_minutes'] as int;
+      if (minutes <= 0) return 'Enter a positive interval in minutes.';
+      final intervalSeconds = minutes * 60;
+      if (duration.inSeconds > intervalSeconds * 10000) {
         return 'The schedule exceeds 10,000 intervals. Review the times and interval.';
+      }
+      if (duration.inSeconds % intervalSeconds != 0) {
+        return 'Choose a last dose time that falls on the prescribed interval.';
       }
     case 'save_test_component':
       num? previous;

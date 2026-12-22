@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdir,mkdtemp,realpath,rename,stat} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {PGlite} from '@electric-sql/pglite';
-import {installLocalSchema} from './local_database.mjs';
+import {installLocalSchema,upgradePractice} from './local_database.mjs';
 import {seedPractice,logins} from './practice_data.mjs';
 import {sendWebAsset} from './web_assets.mjs';
 
@@ -28,7 +28,14 @@ async function openPractice(){
     }finally{await fresh.close()}
     await rename(temp,folder);
   }
-  return PGlite.create(folder);
+  const local=await PGlite.create(folder);
+  try{
+    if(existing)await upgradePractice(local);
+    return local;
+  }catch(e){
+    await local.close();
+    throw e;
+  }
 }
 function requireValid(condition,code=400,message='Invalid local request.'){
   if(!condition) throw Object.assign(new Error(message),{status:code});

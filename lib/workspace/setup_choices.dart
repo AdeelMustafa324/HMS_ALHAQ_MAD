@@ -112,6 +112,25 @@ Future<String?> checkSetup(
 ) async {
   if (action == 'save_department' &&
       record != null &&
+      (data['department_type'] != departmentType(record) ||
+          data['status'] != record.text('status'))) {
+    final services = await loadReviewRows(gateway, 'hospital', 'services', {
+      'department_id': record.id,
+      'status': 'active',
+    });
+    if (services is! AppSuccess<List<HmsRecord>>) {
+      return 'Could not check active services. Try again.';
+    }
+    for (final service in services.data) {
+      final scope = departmentScope('save_service', service.values);
+      if (data['status'] != 'active' ||
+          (scope != null && scope != data['department_type'])) {
+        return 'Deactivate incompatible services before changing this department.';
+      }
+    }
+  }
+  if (action == 'save_department' &&
+      record != null &&
       (data['department_type'] != 'clinical' || data['status'] != 'active')) {
     final wards = await gateway.list(
       'hospital',

@@ -48,6 +48,35 @@ export async function testIntegrity({db,cmd,as,ids,dept,ipd,patient,service,repo
   await failure(()=>cmd('receptionist','patient','book_appointment',{patient_id:p,doctor_id:ids.doctor,service_id:consult,scheduled_at:start,end_at:end}),/overlapping/);
   const payment=await cmd('billing','finance','record_payment',{patient_id:p,amount:'100'});assert.ok(payment);
  });
+ await check('patient_booking_conflicts_and_consult_recipient_changes',async()=>{
+  const other='90000000-0000-4000-8000-000000000078';
+  await db.query('insert into auth.users(id) values($1)',[other]);
+  await db.query("insert into security.profiles(id,username,full_name,roles,department_id,status) values($1,'consultant','Other doctor',array['doctor'],$2,'active')",[other,dept]);
+  await db.query("insert into security.doctors(id,specialization,registration_number,availability_status) values($1,'Test','OTHER-1','available')",[other]);
+  const {p,e}=await freshVisit();
+  const consult=await cmd('admin','hospital','save_service',{department_id:dept,name:'Consult',code:'OTHER',type:'consultation',price:'50',status:'active'});
+  const base=Date.now()+86400000;
+  const book=(doctor_id,from,to)=>cmd('receptionist','patient','book_appointment',{
+   patient_id:p,doctor_id,service_id:consult,
+   scheduled_at:new Date(base+from*60000).toISOString(),end_at:new Date(base+to*60000).toISOString(),
+  });
+  const first=await book(ids.doctor,0,30);
+  await failure(()=>book(other,15,45),/patient.*overlapping/i);
+  await failure(()=>book(other,-1,31),/patient.*overlapping/i);
+  const next=await book(other,30,60);
+  await cmd('receptionist','patient','cancel_appointment',{id:first});
+  const replacement=await book(other,0,30);
+  for(const id of [next,replacement])await cmd('receptionist','patient','cancel_appointment',{id});
+  const id=await cmd('doctor','clinical','save_note',{encounter_id:e,note_type:'consult_request',recipient_id:other,content:'Review requested'});
+  await db.exec('reset role');
+  await db.query("update security.profiles set status='inactive' where id=$1",[other]);
+  await db.exec('set role authenticated');
+  await failure(()=>cmd('doctor','clinical','sign_note',{id}),/active doctor/i);
+  await db.exec('reset role');
+  await db.query("update security.profiles set status='active' where id=$1",[other]);
+  await db.exec('set role authenticated');
+  await cmd('doctor','clinical','sign_note',{id});
+ });
  await check('B05_admission_details_counter_and_header_completion',async()=>{
   const {e}=await freshVisit();await cmd('doctor','patient','call',{id:e});await cmd('doctor','patient','start_consultation',{id:e});
   const child=await cmd('doctor','patient','approve_admission',{id:e,reason:'Clinical admission',expected_ward_type:'general',admission_urgency:'urgent'});

@@ -74,6 +74,10 @@
       "status": "PASS"
     },
     {
+      "name": "patient_booking_conflicts_and_consult_recipient_changes",
+      "status": "PASS"
+    },
+    {
       "name": "B05_admission_details_counter_and_header_completion",
       "status": "PASS"
     },

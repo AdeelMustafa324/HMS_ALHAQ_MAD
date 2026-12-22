@@ -4,6 +4,8 @@ export async function testCompletion({db,command,rejects,as,ids,dept,patient,vis
  const med=await command('doctor','clinical','add_order_item',{order_id:order,medication_name:'Synthetic test medication',dose:'Prescribed dose',route:'Test route',frequency:'Test frequency'});
  await rejects('doctor','clinical','sign_order',{id:order},/explicit schedule/);
  const now=Date.now();
+ await rejects('doctor','clinical','configure_schedule',{id:med,starts_at:new Date(now).toISOString(),ends_at:new Date(now+3601000).toISOString(),interval_minutes:60},/last dose/i);
+ await command('doctor','clinical','configure_schedule',{id:med,starts_at:new Date(now).toISOString(),ends_at:new Date(now).toISOString(),interval_minutes:60});
  const schedule=await command('doctor','clinical','configure_schedule',{id:med,starts_at:new Date(now-3600000).toISOString(),ends_at:new Date(now+7200000).toISOString(),interval_minutes:60});
  await rejects('doctor','clinical','configure_schedule',{id:med,starts_at:new Date(now).toISOString(),ends_at:new Date(now-1000).toISOString(),interval_minutes:60},/check constraint/);
  await command('doctor','clinical','sign_order',{id:order});
@@ -23,7 +25,7 @@ export async function testCompletion({db,command,rejects,as,ids,dept,patient,vis
  assert.equal((await db.query('select status from clinical.clinical_orders where id=$1',[order])).rows[0].status,'in_progress');
  const replacement=(await db.query('select id from clinical.clinical_order_items where order_id=$1',[amended])).rows[0].id;
  await command('doctor','clinical','edit_order_item',{id:replacement,medication_name:'Synthetic test medication',dose:'Corrected prescribed dose',route:'Test route',frequency:'Test frequency'});
- await command('doctor','clinical','configure_schedule',{id:replacement,starts_at:new Date(now+600000).toISOString(),ends_at:new Date(now+7200000).toISOString(),interval_minutes:60});
+ await command('doctor','clinical','configure_schedule',{id:replacement,starts_at:new Date(now+600000).toISOString(),ends_at:new Date(now+4200000).toISOString(),interval_minutes:60});
  await command('doctor','clinical','sign_order',{id:amended});
  assert.equal((await db.query('select status from clinical.clinical_orders where id=$1',[order])).rows[0].status,'cancelled');
  assert.equal((await db.query('select dose from clinical.clinical_order_items where id=$1',[med])).rows[0].dose,'Prescribed dose');

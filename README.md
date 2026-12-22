@@ -45,7 +45,7 @@ The web build uses packaged CanvasKit and local PDF fonts. The disconnected prev
 
 ## Staff login and installation
 
-Migrations 100 through 113 are present on the designated staging project. The [114 validation migration](supabase/migrations/114_input_validation.sql), [115 hospital setup migration](supabase/migrations/115_hospital_setup.sql), [116 workspace validation migration](supabase/migrations/116_workspace_validation.sql) and updated staff functions are separate deployment steps. See the [upgrade instructions](supabase/RUN_ORDER.md#114_input_validationsql). Do not replay the fresh-install SQL or the optional foreign-key cleanup. See [the run order](supabase/RUN_ORDER.md) for a separate installation.
+Migrations 100 through 113 are present on the designated staging project. The [114 validation migration](supabase/migrations/114_input_validation.sql), [115 hospital setup migration](supabase/migrations/115_hospital_setup.sql), [116 workspace validation migration](supabase/migrations/116_workspace_validation.sql), [117 workflow consistency migration](supabase/migrations/117_workflow_consistency.sql) and updated staff functions are separate deployment steps. See the [upgrade instructions](supabase/RUN_ORDER.md#114_input_validationsql). Do not replay the fresh-install SQL or the optional foreign-key cleanup. See [the run order](supabase/RUN_ORDER.md) for a separate installation.
 
 In Data API settings expose security, hospital, patient, clinical, laboratory, finance and common. Keep the migration grants. In Auth settings enable email and password login, disable public signups, require at least eight characters and keep throttling enabled. The temporary credential expires in 72 hours and requires first-login setup.
 

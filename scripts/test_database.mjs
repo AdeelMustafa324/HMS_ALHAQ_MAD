@@ -46,6 +46,7 @@ try{
  assert.equal(patient,await command('receptionist','patient','register_patient',{full_name:'Synthetic test patient',allergy_status:'unknown',cnic:'1234567890123'},'register-once'));
  await rejects('receptionist','patient','register_patient',{full_name:'Duplicate',allergy_status:'unknown',cnic:'1234567890123'},/unique|duplicate/i);
  const visit=await command('receptionist','patient','create_encounter',{patient_id:patient,department_id:dept,doctor_id:ids.doctor,type:'opd',priority:'routine'});
+ await rejects('admin','hospital','save_department',{id:dept,name:'Test department',code:'TEST',status:'inactive'},/open visits/);
  await command('doctor','patient','call',{id:visit});await command('doctor','patient','start_consultation',{id:visit});
  await rejects('nurse','patient','approve_admission',{id:visit},/unavailable|authorized|assignment/i);
  await rejects('doctor','clinical','save_note',{encounter_id:visit,note_type:'progress',content:'Test',diagnosis_data:[{kind:'primary',text:'x'.repeat(32000)}]},/diagnosis lines/);
@@ -93,8 +94,14 @@ try{
  assert.equal((await db.query('select * from patient.assignment_choices where encounter_id=$1',[ipd])).rows.length,2);
  await command('head_nurse','patient','assign_nurse',{id:ipd,nurse_id:ids.nurse,reason:'Test assignment'});
  await rejects('nurse','clinical','record_vitals',{encounter_id:ipd,spo2:101},/100 percent/);
+ for (const bp_diastolic of [80,120]) {
+   await rejects('nurse','clinical','record_vitals',{encounter_id:ipd,bp_systolic:80,bp_diastolic},/systolic/i);
+ }
+ await rejects('nurse','clinical','record_vitals',{encounter_id:ipd,pain_score:11},/pain score/i);
+ await command('nurse','clinical','record_vitals',{encounter_id:ipd,pain_score:10});
  await command('nurse','clinical','record_vitals',{encounter_id:ipd,pulse:80});
  const labDept=await command('admin','hospital','save_department',{name:'Synthetic Laboratory',code:'LAB',status:'active',department_type:'laboratory'});
+ await rejects('receptionist','patient','create_encounter',{patient_id:patient,department_id:labDept,type:'emergency'},/clinical department/);
  await rejects('admin','hospital','save_ward',{name:'Test ward',department_id:labDept,status:'active'},/clinical department/);
  await rejects('admin','hospital','save_service',{department_id:labDept,name:'Synthetic consultation',code:'CON',type:'consultation',price:5,status:'active'},/matching/);
  for(const patch of [{name:'sqqqqqqqq'},{code:'qqqqqqq'},{code:'X'.repeat(17)},{price:'111111111111'}]){
@@ -102,6 +109,8 @@ try{
  }
  await invalid('save_department',{id:dept,name:'Test department',code:'TEST',status:'active',department_type:'support'},/active wards/);
  const service=await command('admin','hospital','save_service',{department_id:labDept,name:'Synthetic lab test',code:'LAB-TEST',type:'lab',price:'500',status:'active'});
+ await invalid('save_department',{id:labDept,name:'Synthetic Laboratory',code:'LAB',status:'inactive',department_type:'laboratory'},/services/);
+ await invalid('save_department',{id:labDept,name:'Other unit',code:'UNIT',status:'active',department_type:'support'},/services/);
  await db.exec('reset role');await db.query(`update hospital.services set test_config=$1 where id=$2`,[{approved:true,components:[{code:'A',name:'Test component',unit:'test',reference_range:'Lab-approved test fixture',low:1,high:10,critical_high:20}]},service]);await db.exec('set role authenticated');
  const order=await command('doctor','clinical','create_order',{encounter_id:ipd,order_type:'lab',priority:'routine'});
  const item=await command('doctor','clinical','add_order_item',{order_id:order,service_id:service,quantity:1});await command('doctor','clinical','sign_order',{id:order});

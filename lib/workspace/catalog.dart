@@ -74,7 +74,12 @@ const departmentField = FormFieldSpec(
 );
 const scheduleFields = [
   FormFieldSpec('starts_at', 'First dose time (Karachi)', kind: 'datetime'),
-  FormFieldSpec('ends_at', 'Last dose time (Karachi)', kind: 'datetime'),
+  FormFieldSpec(
+    'ends_at',
+    'Last dose time (Karachi)',
+    kind: 'datetime',
+    hint: 'YYYY-MM-DD HH:MM · Use the first dose time for a single dose.',
+  ),
   FormFieldSpec(
     'interval_minutes',
     'Minutes between doses',
@@ -626,7 +631,7 @@ const vitalsPage = WorkPage(
         ),
         FormFieldSpec(
           'pain_score',
-          'Pain score',
+          'Pain score (0 to 10)',
           kind: 'integer',
           required: false,
         ),

@@ -1,5 +1,15 @@
 import {readdir,readFile} from 'node:fs/promises';
 
+// Practice first shipped at 116. Upgrade persisted copies without reseeding.
+export async function upgradePractice(db){
+ const {rows:[state]}=await db.query(`select
+   to_regprocedure('clinical.check_handover_recipient()') is not null as has_116,
+   to_regprocedure('patient.check_booking_time()') is not null as has_117`);
+ if(state.has_117)return;
+ if(!state.has_116)throw Error('Practice requires the workspace validation migration (116).');
+ await db.exec(await readFile('supabase/migrations/117_workflow_consistency.sql','utf8'));
+}
+
 // Only for a new, isolated PGlite instance.
 export async function installLocalSchema(db){
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;

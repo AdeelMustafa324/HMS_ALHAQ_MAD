@@ -1,6 +1,6 @@
 # SQL Editor run order — fresh staff-only database
 
-For a fresh project, use the seventeen migration files from 100 through 116 in numeric order. The synthetic project already had 100 through 108 installed. During the 21 December web build, 109 through 113 were applied individually after inspection. Do not replay these files on that project. See the [staging verification](../docs/VERIFICATION_2026-12-21.md) and [post-migration checks](../docs/POST_MIGRATION_CHECK.sql).
+For a fresh project, use migration files 100 through 117 in numeric order. The synthetic project already had 100 through 108 installed. During the 21 December web build, 109 through 113 were applied individually after inspection. Do not replay these files on that project. See the [staging verification](../docs/VERIFICATION_2026-12-21.md) and [post-migration checks](../docs/POST_MIGRATION_CHECK.sql).
 
 There are **33 application tables**: the original 31 including earlier extensions, plus the explicitly requested restricted clinical history and a yearly MR counter. The exported [schema contract](../docs/schema_contract.json) covers every column and all **89 foreign keys**: the 72 original relationships, 10 earlier extension relationships, and 7 new relationships. All FK deletion actions are RESTRICT. [SCHEMA_CONSTRAINTS.json](../docs/SCHEMA_CONSTRAINTS.json) records the actual locally installed constraints.
 
@@ -195,3 +195,9 @@ The local restore suite exercises the new migration in a disposable database. It
 ## 116_workspace_validation.sql
 
 [116](migrations/116_workspace_validation.sql) follows 115. It validates contact and component names, specimen types and consultation departments. The handover picker reads only eligible colleagues for the current nurse's admissions. The database checks eligibility again when saving and signing a handover. Existing records stay in place. The local Chrome suite uses synthetic responses and the restore suite exercises the database rules independently.
+
+## 117_workflow_consistency.sql
+
+Apply [117](migrations/117_workflow_consistency.sql) once after 116. It guards department changes, checks patient appointment conflicts across doctors and verifies consultation recipients at signing. It also checks paired blood pressure values, uses a 0 to 10 pain scale and requires the last dose to fall on the entered interval. For a single dose, enter the same first and last time.
+
+Existing records remain unchanged. Run `npm run test:restore` to verify the migration locally. The practice server upgrades its local version 116 database on the next start. Rebuild the practice client with `npm run practice:build` for the updated form checks.

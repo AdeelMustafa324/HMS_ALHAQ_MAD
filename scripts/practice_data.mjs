@@ -161,7 +161,10 @@ export async function seedPractice(db){
         const order=async(order_type,fields)=>{
           const order_id=await care('create_order',{encounter_id,order_type,priority:i%4?'routine':'urgent'});
           const item=await care('add_order_item',{order_id,...fields});
-          if(order_type==='medication')await care('configure_schedule',{id:item,starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+86400000).toISOString(),interval_minutes:480});
+          if(order_type==='medication'){
+            const first=Date.now()-3600000;
+            await care('configure_schedule',{id:item,starts_at:new Date(first).toISOString(),ends_at:new Date(first+86400000).toISOString(),interval_minutes:480});
+          }
           await care('sign_order',{id:order_id});
           return item;
         };

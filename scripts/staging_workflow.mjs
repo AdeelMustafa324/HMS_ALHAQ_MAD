@@ -55,7 +55,7 @@ await sessions(roles,async db=>{
   const order_id=await doc(type,'create_order',{encounter_id,order_type:type,priority:'routine'});
   const fields={lab:{service_id:test,quantity:1},nursing_task:{instructions:'DEMO check'},medication:{medication_name:'DEMO simulation only',route:'test',dose:'fixture',frequency:'once'}};
   const item=await doc(type+'Item','add_order_item',{order_id,...fields[type]});
-  if(type==='medication')await doc('schedule','configure_schedule',{id:item,starts_at:ts(-5),ends_at:ts(-4),interval_minutes:60});
+  if(type==='medication')await doc('schedule','configure_schedule',{id:item,starts_at:ts(-5),ends_at:ts(-5),interval_minutes:60});
   await doc(type+'Signed','sign_order',{id:order_id});
  }
  await run('task','nurse','clinical','complete_task',{id:state.nursing_taskItem});

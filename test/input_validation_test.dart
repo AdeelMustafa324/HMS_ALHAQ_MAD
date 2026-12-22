@@ -231,6 +231,44 @@ void main() {
       isNull,
     );
   });
+  test(
+    'only actual observations count and paired pressures must be ordered',
+    () {
+      String? check(Map<String, dynamic> values) =>
+          workflowError('record_vitals', values);
+      expect(check({'other': 'metadata', 'consciousness': '  '}), isNotNull);
+      expect(check({'triage_priority': 'green'}), isNull);
+      expect(check({'pulse': 80}), isNull);
+      expect(check({'bp_systolic': 120, 'bp_diastolic': 80}), isNull);
+      for (final lower in [80, 120]) {
+        expect(check({'bp_systolic': 80, 'bp_diastolic': lower}), isNotNull);
+      }
+      for (final score in ['0', '10']) {
+        expect(validateField(field('pain_score'), score), isNull);
+      }
+      expect(validateField(field('pain_score'), '11'), isNotNull);
+    },
+  );
+  test('the last scheduled dose must be an actual occurrence', () {
+    String? check(String end, int interval) =>
+        workflowError('configure_schedule', {
+          'starts_at': '2026-01-01T12:00:00+05:00',
+          'ends_at': end,
+          'interval_minutes': interval,
+        });
+    expect(check('2026-01-01T13:30:00+05:00', 60), isNotNull);
+    expect(check('2026-01-01T13:00:01+05:00', 60), isNotNull);
+    expect(check('2026-01-01T13:00:00+05:00', 0), isNotNull);
+    expect(check('2026-01-02T01:30:00+05:00', 90), isNull);
+    expect(check('2026-01-08T10:40:00+05:00', 1), isNull);
+    expect(check('2026-01-08T10:41:00+05:00', 1), isNotNull);
+  });
+  test('diagnoses fit the stored format and contain no embedded controls', () {
+    expect(validateField(diagnosisField, 'primary: A\tB'), isNotNull);
+    expect(validateField(diagnosisField, 'primary: A\r\nsecondary: B'), isNull);
+    expect(validateField(diagnosisField, 'primary:${'a' * 31992}'), isNotNull);
+    expect(validateField(diagnosisField, 'primary: ${'a' * 31991}'), isNull);
+  });
   test('ordered times, partial limits and cash bounds', () {
     const time = '2026-01-01T12:00:00+05:00';
     expect(

@@ -6,6 +6,7 @@ import 'package:flutter_application_1/core/app_result.dart';
 import 'package:flutter_application_1/core/auth/staff_profile.dart';
 import 'package:flutter_application_1/core/repositories/schema_repository.dart';
 import 'package:flutter_application_1/workspace/catalog.dart';
+import 'package:flutter_application_1/workspace/setup_choices.dart';
 import 'package:flutter_application_1/workspace/workflow_form.dart';
 import 'package:flutter_application_1/workspace/workspace_controller.dart';
 import 'package:flutter_application_1/workspace/workspace_shell.dart';
@@ -45,6 +46,34 @@ class FakeGateway implements DataGateway {
 }
 
 void main() {
+  test('department edits check active services on every page', () async {
+    final department = HmsRecord({
+      'id': 'a',
+      'status': 'active',
+      'department_type': 'laboratory',
+    });
+    final gateway = FakeGateway((table, offset) async {
+      if (table == 'wards') return const AppSuccess([]);
+      expect(table, 'services');
+      return AppSuccess(
+        offset == 0
+            ? List.filled(50, HmsRecord({'type': 'other'}))
+            : [
+                HmsRecord({'type': 'lab'}),
+              ],
+      );
+    });
+    Future<String?> check(String type, String status) => checkSetup(
+      gateway,
+      'save_department',
+      {'department_type': type, 'status': status},
+      department,
+    );
+    expect(await check('support', 'active'), contains('services'));
+    expect(await check('laboratory', 'inactive'), contains('services'));
+    expect(await check('laboratory', 'active'), isNull);
+  });
+
   test('scheduled dose initializes in Karachi and rejects invalid seconds', () {
     const field = FormFieldSpec(
       'scheduled_at',
