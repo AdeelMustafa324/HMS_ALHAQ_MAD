@@ -17,3 +17,15 @@ export function persist(){
  writeFileSync(path+'.new',sealed);
  renameSync(path+'.new',path);
 }
+
+// A saved fixture can keep its original alias or use a named login for the same role.
+export function fixtureUsername(slot){
+ const a=accounts[slot];
+ const role=slot==='verifier'?'lab':slot==='relief'?'nurse':slot;
+ const parts=a?.username?.split('.')??[];
+ if(!a?.password||a.pending||!a.id||
+    (a.username!=='hms.'+slot&&!(parts.length===3&&parts[0]==='hms'&&parts[1]===role&&/^[a-z][a-z0-9_-]*$/.test(parts[2])))){
+   throw Error('Invalid staging fixture for '+slot);
+ }
+ return a.username;
+}

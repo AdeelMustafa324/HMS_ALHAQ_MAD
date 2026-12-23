@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {reviewedResult} from './local_database.mjs';
 export async function testIntegrity({db,cmd,as,ids,dept,ipd,patient,service,report,check,failure,freshVisit}){
  await check('B01_entered_in_error_retains_original_and_reason',async()=>{
   const {e}=await freshVisit();const allergy=await cmd('nurse','clinical','record_allergy',{encounter_id:e,allergen:'Synthetic mistake'});
@@ -21,7 +22,8 @@ export async function testIntegrity({db,cmd,as,ids,dept,ipd,patient,service,repo
   assert.deepEqual((await db.query('select test_definition from laboratory.lab_results where id=$1',[amendment])).rows[0].test_definition,definition);
   await db.exec('set role authenticated');await cmd('lab','laboratory','save_result_value',{result_id:amendment,component_code:'A',value:'25'});await as('lab');
   assert.equal((await db.query('select unit from laboratory.lab_result_values where result_id=$1',[amendment])).rows[0].unit,definition.components[0].unit);
-  await cmd('lab2','laboratory','verify_result',{id:amendment});await cmd('lab2','laboratory','release_result',{id:amendment});
+  await as('lab2');
+  await cmd('lab2','laboratory','verify_result',await reviewedResult(db,amendment));await cmd('lab2','laboratory','release_result',{id:amendment});
   await failure(()=>cmd('lab','laboratory','amend_result',{id:amendment,reason:'New config',use_current_definition:true}),/required/);
   const newer=await cmd('lab','laboratory','amend_result',{id:amendment,reason:'New config',use_current_definition:true,definition_change_reason:'Use revised approved definition'});
   assert.equal((await db.query('select test_definition from laboratory.lab_results where id=$1',[newer])).rows[0].test_definition.components[0].unit,'changed-unit');
@@ -30,7 +32,9 @@ export async function testIntegrity({db,cmd,as,ids,dept,ipd,patient,service,repo
   const {e}=await freshVisit();const other='90000000-0000-4000-8000-000000000077';ids.fallback=other;
   await db.exec('reset role');await db.query('insert into auth.users(id)values($1)',[other]);await db.query("insert into security.profiles(id,username,full_name,roles,department_id,status)values($1,'fallback','Fallback doctor',array['doctor'],$2,'active')",[other,dept]);await db.query("insert into security.doctors(id,specialization,registration_number,availability_status)values($1,'Test','FALLBACK','available')",[other]);
   await db.exec('set role authenticated');const o=await cmd('doctor','clinical','create_order',{encounter_id:e,order_type:'lab',priority:'stat'});const i=await cmd('doctor','clinical','add_order_item',{order_id:o,service_id:service,quantity:1});await cmd('doctor','clinical','sign_order',{id:o});
-  const sp=await cmd('lab','laboratory','collect_specimen',{id:i,barcode:'CRITICAL-REGRESSION',specimen_type:'test'});await cmd('lab','laboratory','receive_specimen',{id:sp});const r=await cmd('lab','laboratory','save_result_draft',{specimen_id:sp});await cmd('lab','laboratory','save_result_value',{result_id:r,component_code:'A',value:'25'});await cmd('lab2','laboratory','verify_result',{id:r});
+  const sp=await cmd('lab','laboratory','collect_specimen',{id:i,barcode:'CRITICAL-REGRESSION',specimen_type:'test'});await cmd('lab','laboratory','receive_specimen',{id:sp});const r=await cmd('lab','laboratory','save_result_draft',{specimen_id:sp});await cmd('lab','laboratory','save_result_value',{result_id:r,component_code:'A',value:'25'});
+  await as('lab2');
+  await cmd('lab2','laboratory','verify_result',await reviewedResult(db,r));
   await db.exec('reset role');await failure(()=>db.query("select security.set_staff_status($1,'inactive')",[ids.doctor]),/Reassign first/);
   // Simulate an already-inactive imported requester, not an allowed staff action.
   await db.exec('set constraints all immediate;alter table security.profiles disable trigger staff_assignment_guard');await db.query("update security.profiles set status='inactive' where id=$1",[ids.doctor]);await db.exec('alter table security.profiles enable trigger staff_assignment_guard;set role authenticated');
@@ -79,6 +83,8 @@ export async function testIntegrity({db,cmd,as,ids,dept,ipd,patient,service,repo
  });
  await check('B05_admission_details_counter_and_header_completion',async()=>{
   const {e}=await freshVisit();await cmd('doctor','patient','call',{id:e});await cmd('doctor','patient','start_consultation',{id:e});
+  const note=await cmd('doctor','clinical','save_note',{encounter_id:e,note_type:'consultation',content:'Admission assessment'});
+  await cmd('doctor','clinical','sign_note',{id:note});
   const child=await cmd('doctor','patient','approve_admission',{id:e,reason:'Clinical admission',expected_ward_type:'general',admission_urgency:'urgent'});
   const row=(await db.query('select admission_reason,expected_ward_type,admission_urgency from patient.encounters where id=$1',[child])).rows[0];assert.equal(row.admission_reason,'Clinical admission');assert.equal(row.admission_urgency,'urgent');
   const o=await cmd('doctor','clinical','create_order',{encounter_id:child,order_type:'nursing_task',priority:'routine'});const item=await cmd('doctor','clinical','add_order_item',{order_id:o,instructions:'Test task'});await cmd('doctor','clinical','sign_order',{id:o});
@@ -115,9 +121,9 @@ export async function testIntegrity({db,cmd,as,ids,dept,ipd,patient,service,repo
  });
  await check('B08_catalog_privileges_and_complete_value_roundtrip',async()=>{
   const fks=(await db.query("select c.confdeltype from pg_constraint c join pg_namespace n on n.oid=c.connamespace where c.contype='f' and n.nspname=any($1)",[['security','hospital','patient','clinical','laboratory','finance','common']])).rows;
-  assert.equal(fks.length,89);assert.ok(fks.every(x=>x.confdeltype==='r'));
-  assert.equal((await db.query("select count(*)::int n from pg_tables where schemaname=any($1)",[['security','hospital','patient','clinical','laboratory','finance','common']])).rows[0].n,33);
-  for(const signature of ['security.execute_command(text,text,jsonb)','security.execute_command_v1(text,text,jsonb)','security.execute_command_v2(text,text,jsonb)','finance.charge_rows_internal()','patient.next_mr_sequence(integer)','security.set_staff_status(uuid,text)'])assert.equal((await db.query("select has_function_privilege('authenticated',$1,'execute') allowed",[signature])).rows[0].allowed,false,signature);
+  assert.equal(fks.length,119);assert.ok(fks.every(x=>x.confdeltype==='r'));
+  assert.equal((await db.query("select count(*)::int n from pg_tables where schemaname=any($1)",[['security','hospital','patient','clinical','laboratory','finance','common']])).rows[0].n,39);
+  for(const signature of ['security.execute_command(text,text,jsonb)','security.execute_command_v1(text,text,jsonb)','security.execute_command_v2(text,text,jsonb)','security.execute_command_v3(text,text,jsonb)','security.execute_command_pre118(text,text,jsonb)','finance.charge_rows_internal()','patient.next_mr_sequence(integer)','security.set_staff_status(uuid,text)'])assert.equal((await db.query("select has_function_privilege('authenticated',$1,'execute') allowed",[signature])).rows[0].allowed,false,signature);
   const {p,e}=await freshVisit();
   for(const blood_group of ['A+','A-','B+','B-','AB+','AB-','O+','O-','unknown']){
    await cmd('receptionist','patient','update_patient',{id:p,full_name:'Roundtrip',allergy_status:'unknown',blood_group});assert.equal((await db.query('select blood_group from patient.patients where id=$1',[p])).rows[0].blood_group,blood_group);
@@ -132,6 +138,8 @@ export async function testIntegrity({db,cmd,as,ids,dept,ipd,patient,service,repo
  });
  await check('B09_department_transfer_and_history_ownership',async()=>{
   const {e}=await freshVisit();await cmd('doctor','patient','call',{id:e});await cmd('doctor','patient','start_consultation',{id:e});
+  const note=await cmd('doctor','clinical','save_note',{encounter_id:e,note_type:'consultation',content:'Admission assessment'});
+  await cmd('doctor','clinical','sign_note',{id:note});
   const child=await cmd('doctor','patient','approve_admission',{id:e,reason:'Transfer test',expected_ward_type:'general',admission_urgency:'routine'});
   const w1=await cmd('admin','hospital','save_ward',{name:'Transfer source',department_id:dept,head_nurse_id:ids.head_nurse,status:'active'});
   const w2=await cmd('admin','hospital','save_ward',{name:'Transfer destination',department_id:dept,head_nurse_id:ids.head_nurse,status:'active'});

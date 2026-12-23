@@ -1,10 +1,10 @@
 // Reuses the same synthetic workflow on retries. No service credentials are used.
-import {accounts,sessions,command,read} from './staging.mjs';
+import {fixtureUsername,accounts,sessions,command,read} from './staging.mjs';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 if(!process.argv.includes('--synthetic'))throw Error('Explicit --synthetic flag required.');
 const roles=['admin','doctor','receptionist','nurse','head_nurse','lab','verifier','billing','relief'];
-for(const role of roles)assert.equal(accounts[role]?.username,'hms.'+role);
+for(const role of roles)fixtureUsername(role);
 const key='webqa-journey-1';
 const path='build/'+key+'.json';
 const state=existsSync(path)?JSON.parse(readFileSync(path,'utf8')):{anchor:Date.now()};
@@ -72,8 +72,13 @@ await sessions(roles,async db=>{
  await lab('received','receive_specimen',{id:specimen});
  const result=await lab('result','save_result_draft',{specimen_id:specimen});
  await lab('value','save_result_value',{result_id:result,component_code:'QA',value:'5'});
- if(!state.verified)await assert.rejects(()=>command(db.lab,'laboratory','verify_result',{id:result}),/another|own/i);
- await run('verified','verifier','laboratory','verify_result',{id:result});
+ if(!state.verified){
+   const [snapshot]=await read(db.verifier,'laboratory','review_snapshot','id,components,complete,review_revision',{id:result});
+   assert.ok(snapshot.complete && snapshot.components.some(c=>c.component_code==='QA'&&c.value==='5'));
+   const review={id:result,review_revision:snapshot.review_revision};
+   await assert.rejects(()=>command(db.lab,'laboratory','verify_result',review),/another|own/i);
+   await run('verified','verifier','laboratory','verify_result',review);
+ }
  await run('released','verifier','laboratory','release_result',{id:result});
  await run('review','doctor','common','review_result',{id:result,action:'reviewed'});
  const handover=await run('handover','nurse','clinical','save_note',{encounter_id,note_type:'handover',recipient_id:accounts.relief.id,content:'DEMO shift handover'});
@@ -83,12 +88,18 @@ await sessions(roles,async db=>{
  await doc('summarySigned','sign_note',{id:summary});
  await run('discharged','doctor','patient','discharge',{id:encounter_id});
  await rec('closed','release_bed',{id:transfer});
+ const issue=async(key,id)=>{
+   if(state[key])return state[key];
+   const [review]=await read(db.billing,'finance','invoice_review','draft_revision,total,lines,status',{id});
+   assert.ok(review.status==='draft' && review.lines.length);
+   return bill(key,'issue_invoice',{id,draft_revision:review.draft_revision,reviewed_total:review.total});
+ };
  const invoice=await bill('outinvoice','create_invoice',{encounter_id:visit});
  await bill('consultline','add_consultation_charge',{id:invoice,service_id:consult});
- await bill('issued','issue_invoice',{id:invoice});
+ await issue('issued',invoice);
  const inpatient=await bill('ininvoice','create_invoice',{encounter_id});
  await bill('line','add_charge',{id:state.labItem,invoice_id:inpatient});
- await bill('inissued','issue_invoice',{id:inpatient});
+ await issue('inissued',inpatient);
  const receipts=await Promise.all([['billing','1250.00'],['receptionist','1000.00']].map(([who,amount])=>run('cash'+who,who,'finance','record_payment',{patient_id,amount,reference:'DEMO concurrent payment'})));
  for(const id of [invoice,inpatient]){
   const [balance]=await read(db.billing,'finance','invoice_dues','due,total,paid',{id});

@@ -28,6 +28,17 @@ String userFriendlyError(Object error) {
   return 'Something went wrong. Please try again.';
 }
 
+/// Receipt from a committed workflow command. Keep reference keys out of display text.
+final class CommandSaved extends AppSuccess<void> {
+  const CommandSaved(
+    this.id, {
+    this.existingTicket = false,
+    this.resumedDraft = false,
+  }) : super(null);
+  final String id;
+  final bool existingTicket, resumedDraft;
+}
+
 final class IssuedCredentials extends AppSuccess<void> {
   const IssuedCredentials(this.username, this.password) : super(null);
   final String username, password;

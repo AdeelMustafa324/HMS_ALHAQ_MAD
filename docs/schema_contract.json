@@ -131,6 +131,11 @@
       "medication_name",
       "text",
       "NULL"
+    ],
+    [
+      "previous_item_id",
+      "uuid",
+      "FK → clinical.clinical_order_items.id; ON DELETE RESTRICT; NULL"
     ]
   ],
   "clinical.clinical_orders": [
@@ -203,6 +208,80 @@
       "stopped_at",
       "timestamp with time zone",
       "NULL"
+    ]
+  ],
+  "clinical.consultations": [
+    [
+      "id",
+      "uuid",
+      "PK; FK → clinical.clinical_notes.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL; DEFAULT 'requested'::text"
+    ],
+    [
+      "due_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "reply_id",
+      "uuid",
+      "UQ; FK → clinical.clinical_notes.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "replacement_id",
+      "uuid",
+      "UQ; FK → clinical.clinical_notes.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "updated_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ]
+  ],
+  "clinical.dose_resolutions": [
+    [
+      "id",
+      "uuid",
+      "PK; FK → clinical.medication_administrations.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "reviewed_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "reviewed_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "outcome",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "dose",
+      "text",
+      "NULL"
+    ],
+    [
+      "administered_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "reason",
+      "text",
+      "NOT NULL"
     ]
   ],
   "clinical.encounter_history": [
@@ -426,6 +505,11 @@
       "correction_reason",
       "text",
       "NULL"
+    ],
+    [
+      "entry_sequence",
+      "bigint",
+      "NOT NULL"
     ]
   ],
   "common.diagnostic_reviews": [
@@ -505,6 +589,56 @@
       "created_at",
       "timestamp with time zone",
       "NOT NULL"
+    ],
+    [
+      "specimen_id",
+      "uuid",
+      "FK → laboratory.lab_specimens.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "superseded_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "review_id",
+      "uuid",
+      "FK → common.diagnostic_reviews.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "note_id",
+      "uuid",
+      "FK → clinical.clinical_notes.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "allocation_id",
+      "uuid",
+      "FK → patient.bed_allocations.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "ward_id",
+      "uuid",
+      "FK → hospital.wards.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "message_id",
+      "uuid",
+      "FK → common.staff_messages.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "follow_up_id",
+      "uuid",
+      "FK → patient.follow_up_requests.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "dose_id",
+      "uuid",
+      "FK → clinical.medication_administrations.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "source_action",
+      "text",
+      "NULL"
     ]
   ],
   "common.patient_documents": [
@@ -554,6 +688,58 @@
       "NOT NULL; DEFAULT now()"
     ]
   ],
+  "common.result_followups": [
+    [
+      "id",
+      "uuid",
+      "PK; FK → common.diagnostic_reviews.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "owner_id",
+      "uuid",
+      "FK → security.doctors.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "due_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "accepted_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "finished_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "repeat_item_id",
+      "uuid",
+      "UQ; FK → clinical.clinical_order_items.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "decision_reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "revision",
+      "integer",
+      "NOT NULL; DEFAULT 1"
+    ],
+    [
+      "updated_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
+    ]
+  ],
   "common.staff_messages": [
     [
       "id",
@@ -583,6 +769,78 @@
     [
       "read_at",
       "timestamp with time zone",
+      "NULL"
+    ]
+  ],
+  "finance.approvals": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "kind",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "invoice_id",
+      "uuid",
+      "FK → finance.invoices.id; ON DELETE RESTRICT; FK → finance.payment_allocations.invoice_id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "payment_id",
+      "uuid",
+      "FK → finance.payment_allocations.payment_id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "amount",
+      "numeric(14,2)",
+      "NULL"
+    ],
+    [
+      "original_applied",
+      "numeric(14,2)",
+      "NULL"
+    ],
+    [
+      "split_invoice_id",
+      "uuid",
+      "UQ; FK → finance.invoices.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "reason",
+      "text",
+      "NOT NULL"
+    ],
+    [
+      "requested_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "requested_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT clock_timestamp()"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL; DEFAULT 'pending'::text"
+    ],
+    [
+      "decided_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "decided_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "decision_note",
+      "text",
       "NULL"
     ]
   ],
@@ -651,6 +909,21 @@
       "active_claim",
       "boolean",
       "NOT NULL; DEFAULT true"
+    ],
+    [
+      "tariff_id",
+      "uuid",
+      "FK → finance.service_tariffs.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "priced_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "price_basis",
+      "text",
+      "NOT NULL; DEFAULT 'historical'::text"
     ]
   ],
   "finance.invoices": [
@@ -693,6 +966,31 @@
       "created_at",
       "timestamp with time zone",
       "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "display_number",
+      "text",
+      "UQ; NOT NULL; DEFAULT finance.number_label('INV'::text, nextval('finance.invoice_reference_seq'::regclass))"
+    ],
+    [
+      "draft_revision",
+      "bigint",
+      "NOT NULL; DEFAULT 1"
+    ],
+    [
+      "abandoned_at",
+      "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "abandoned_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "abandon_reason",
+      "text",
+      "NULL"
     ]
   ],
   "finance.payment_allocations": [
@@ -752,6 +1050,43 @@
       "receipt_number",
       "text",
       "UQ; NOT NULL"
+    ],
+    [
+      "display_number",
+      "text",
+      "UQ; NOT NULL; DEFAULT finance.number_label('RCPT'::text, nextval('finance.receipt_reference_seq'::regclass))"
+    ]
+  ],
+  "finance.service_tariffs": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "service_id",
+      "uuid",
+      "UQ; FK → hospital.services.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "version_number",
+      "bigint",
+      "UQ; NOT NULL"
+    ],
+    [
+      "price",
+      "numeric(14,2)",
+      "NOT NULL"
+    ],
+    [
+      "effective_from",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT clock_timestamp()"
+    ],
+    [
+      "changed_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
     ]
   ],
   "hospital.beds": [
@@ -1073,6 +1408,11 @@
       "released_by",
       "uuid",
       "FK → security.profiles.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "review_revision",
+      "bigint",
+      "NOT NULL; DEFAULT 1"
     ]
   ],
   "laboratory.lab_specimens": [
@@ -1124,6 +1464,16 @@
     [
       "rejection_reason",
       "text",
+      "NULL"
+    ],
+    [
+      "replaces_specimen_id",
+      "uuid",
+      "UQ; FK → laboratory.lab_specimens.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "rejected_at",
+      "timestamp with time zone",
       "NULL"
     ]
   ],
@@ -1177,6 +1527,16 @@
       "created_at",
       "timestamp with time zone",
       "NOT NULL; DEFAULT now()"
+    ],
+    [
+      "change_reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "revision",
+      "integer",
+      "NOT NULL; DEFAULT 0"
     ]
   ],
   "patient.bed_allocations": [
@@ -1223,6 +1583,11 @@
     [
       "occupied_at",
       "timestamp with time zone",
+      "NULL"
+    ],
+    [
+      "placement_reason",
+      "text",
       "NULL"
     ]
   ],
@@ -1361,6 +1726,63 @@
       "admission_urgency",
       "text",
       "NULL"
+    ],
+    [
+      "intake_priority",
+      "text",
+      "NULL"
+    ],
+    [
+      "triage_review",
+      "boolean",
+      "NOT NULL; DEFAULT false"
+    ],
+    [
+      "closure_reason",
+      "text",
+      "NULL"
+    ]
+  ],
+  "patient.follow_up_requests": [
+    [
+      "id",
+      "uuid",
+      "PK; NOT NULL; DEFAULT gen_random_uuid()"
+    ],
+    [
+      "encounter_id",
+      "uuid",
+      "UQ; FK → patient.encounters.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "requested_for",
+      "date",
+      "NOT NULL"
+    ],
+    [
+      "status",
+      "text",
+      "NOT NULL; DEFAULT 'pending'::text"
+    ],
+    [
+      "appointment_id",
+      "uuid",
+      "UQ; FK → patient.appointments.id; ON DELETE RESTRICT; NULL"
+    ],
+    [
+      "reason",
+      "text",
+      "NULL"
+    ],
+    [
+      "updated_by",
+      "uuid",
+      "FK → security.profiles.id; ON DELETE RESTRICT; NOT NULL"
+    ],
+    [
+      "updated_at",
+      "timestamp with time zone",
+      "NOT NULL; DEFAULT now()"
     ]
   ],
   "patient.mr_counters": [

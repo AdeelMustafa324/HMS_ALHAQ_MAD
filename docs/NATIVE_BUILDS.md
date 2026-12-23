@@ -18,6 +18,10 @@ The [build script](../scripts/build_windows.ps1) uses directory junctions for Fl
 
 ## Android
 
+The [connected staging release](../Documents/findings%20solutions/Done%20work/Deployment.md) on 23 December 2026 used `flutter build apk --release --no-pub --build-number=2 --dart-define-from-file=.env.flutter`. On 24 December, build 3 used revision 126 and the same command with `--build-number=3`. Both builds use the same test certificate. Use a higher build number for subsequent Android updates.
+
+For the disconnected preview, run the following command.
+
 ```powershell
 flutter build apk --release --no-pub
 ```

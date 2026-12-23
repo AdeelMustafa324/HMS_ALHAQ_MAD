@@ -1,10 +1,11 @@
 // Browser-only draft, never saved as a clinical note.
 import {openBrowser,signInPage,semantics,enter,button,field} from './web_roles.mjs';
-import {accounts} from './staging.mjs';
+import {fixtureUsername} from './staging.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const visit=JSON.parse(readFileSync('build/webqa-journey-1.json')).visit;
-assert(visit&&accounts.doctor.username==='hms.doctor');
+assert(visit);
+fixtureUsername('doctor');
 const browser=await openBrowser();
 const page=await browser.newPage({viewport:{width:1550,height:1270}});
 page.setDefaultTimeout(15000);

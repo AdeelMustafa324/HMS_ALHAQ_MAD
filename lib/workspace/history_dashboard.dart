@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/app_result.dart';
 import '../core/repositories/schema_repository.dart';
 import 'catalog.dart';
+import 'lab_report.dart';
 import 'record_widgets.dart';
 import 'workspace_shell.dart' show displayValue;
 
@@ -111,6 +112,18 @@ class _EncounterTimelineState extends State<EncounterTimeline> {
                           ),
                           const SizedBox(height: 4),
                           SelectableText(row.text('details')),
+                          if (row.text('event_type') == 'result' &&
+                              row.id.startsWith('lab:'))
+                            TextButton.icon(
+                              icon: const Icon(Icons.science_outlined),
+                              label: const Text('Open report'),
+                              onPressed: () => showLabReport(
+                                context,
+                                widget.gateway,
+                                row.id.substring(4),
+                                encounterId: row.text('encounter_id'),
+                              ),
+                            ),
                         ],
                       ),
                     ),

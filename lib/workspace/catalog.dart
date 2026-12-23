@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/auth/staff_profile.dart';
@@ -110,6 +111,12 @@ const editItemFields = [
     required: false,
   ),
   FormFieldSpec('quantity', 'Quantity', kind: 'number', required: false),
+  FormFieldSpec(
+    'scheduled_at',
+    'Scheduled time (Karachi)',
+    kind: 'datetime',
+    required: false,
+  ),
 ];
 const rosterPage = WorkPage(
   'Ward Nurses',
@@ -241,6 +248,175 @@ const patientFields = [
     options: ['unknown', 'none_known', 'known'],
   ),
 ];
+const placementField = FormFieldSpec(
+  'placement_reason',
+  'Reason for a different bed',
+  required: false,
+  hint: 'Required only if the placement differs from the request.',
+);
+const documentationField = FormFieldSpec(
+  'documentation_reason',
+  'Documentation exception',
+  required: false,
+  hint: 'Only when a signed visit note cannot be provided. This reason is recorded in history.',
+);
+const replyDueField = FormFieldSpec(
+  'due_at',
+  'Reply requested by (Karachi)',
+  kind: 'datetime',
+  required: false,
+);
+const bookingTimes = [
+  FormFieldSpec('scheduled_at', 'Start time (Karachi)', kind: 'datetime'),
+  FormFieldSpec('end_at', 'End time (Karachi)', kind: 'datetime'),
+];
+WorkPage followUpPage({required bool reception}) => WorkPage(
+  'Follow-up requests',
+  'patient',
+  'follow_up_board',
+  Icons.event_repeat_outlined,
+  description:
+      'Book the requested return or record what was agreed with the patient.',
+  columns: const [
+    'full_name',
+    'mr_number',
+    'requested_for',
+    'requesting_doctor',
+    'status',
+    'reason',
+  ],
+  actions: [
+    WorkAction(
+      'Book return visit',
+      'book_follow_up',
+      row: true,
+      states: const ['pending', 'deferred'],
+      fields: [if (reception) doctorField, serviceField, ...bookingTimes],
+    ),
+    const WorkAction(
+      'Record follow-up outcome',
+      'resolve_follow_up',
+      row: true,
+      states: ['pending', 'deferred'],
+      fields: [
+        FormFieldSpec(
+          'status',
+          'Outcome',
+          options: ['deferred', 'declined', 'external'],
+        ),
+        FormFieldSpec('requested_for', 'Next contact date', kind: 'date'),
+        reasonField,
+      ],
+    ),
+  ],
+);
+const consultsPage = WorkPage(
+  'Consult requests',
+  'clinical',
+  'consult_board',
+  Icons.forum_outlined,
+  description: 'Accept a request, sign a linked reply, then return it to the referring doctor for closure.',
+  columns: [
+    'full_name',
+    'mr_number',
+    'status',
+    'requesting_doctor',
+    'consultant',
+    'due_at',
+    'content',
+    'reply',
+    'reason',
+  ],
+  actions: [
+    WorkAction(
+      'Accept request',
+      'accept_consult',
+      row: true,
+      states: ['requested'],
+    ),
+    WorkAction(
+      'Decline request',
+      'decline_consult',
+      row: true,
+      states: ['requested', 'accepted'],
+      fields: [reasonField],
+    ),
+    WorkAction(
+      'Sign reply',
+      'reply_consult',
+      row: true,
+      confirm: true,
+      states: ['accepted'],
+      fields: [
+        FormFieldSpec('content', 'Consultation reply', kind: 'multiline'),
+      ],
+    ),
+    WorkAction(
+      'Reassign request',
+      'reassign_consult',
+      row: true,
+      states: ['declined', 'requested', 'accepted'],
+      fields: [
+        FormFieldSpec(
+          'recipient_id',
+          'Receiving doctor',
+          source: 'security.doctor_directory',
+        ),
+        replyDueField,
+        reasonField,
+      ],
+    ),
+    WorkAction(
+      'Close request',
+      'close_consult',
+      row: true,
+      confirm: true,
+      states: ['requested', 'accepted', 'declined', 'replied'],
+      fields: [reasonField],
+    ),
+  ],
+);
+const doseReviewsPage = WorkPage(
+  'Medication reviews',
+  'clinical',
+  'dose_review_board',
+  Icons.fact_check_outlined,
+  description: 'Correct the record of a past dose. This list never instructs staff to give a dose.',
+  columns: [
+    'full_name',
+    'mr_number',
+    'medication_name',
+    'scheduled_at',
+    'effective_outcome',
+    'correction_reason',
+    'verified_dose',
+    'verified_time',
+    'review_reason',
+  ],
+  actions: [
+    WorkAction(
+      'Verify past outcome',
+      'reconcile_dose',
+      row: true,
+      confirm: true,
+      fields: [
+        FormFieldSpec(
+          'outcome',
+          'Verified outcome',
+          options: ['given', 'held', 'refused', 'missed'],
+        ),
+        FormFieldSpec('dose', 'Actual dose recorded'),
+        FormFieldSpec(
+          'administered_at',
+          'Actual time given (Karachi)',
+          kind: 'datetime',
+        ),
+        reasonField,
+      ],
+    ),
+  ],
+);
+
 const patientPage = WorkPage(
   'Patients',
   'patient',
@@ -270,6 +446,9 @@ const visitPage = WorkPage(
     'type',
     'token_number',
     'priority',
+    'doctor_name',
+    'department_name',
+    'waiting_minutes',
     'queue_status',
     'status',
   ],
@@ -314,8 +493,16 @@ const visitPage = WorkPage(
       'Redirect',
       'reassign',
       row: true,
-      states: ['waiting', 'called', 'no_show'],
+      states: ['waiting', 'called'],
       fields: [doctorField, reasonField],
+    ),
+    WorkAction(
+      'Close no-show',
+      'close_no_show',
+      row: true,
+      confirm: true,
+      states: ['no_show'],
+      fields: [reasonField],
     ),
     WorkAction(
       'Cancel visit',
@@ -336,7 +523,9 @@ const appointmentsPage = WorkPage(
   columns: [
     'full_name',
     'mr_number',
-    'doctor_id',
+    'arrival',
+    'booked_doctor',
+    'treating_doctor',
     'service_name',
     'scheduled_at',
     'end_at',
@@ -357,12 +546,42 @@ const appointmentsPage = WorkPage(
     ),
     WorkAction('Check in', 'check_in', row: true, states: ['scheduled']),
     WorkAction(
+      'Reschedule or reassign',
+      'reschedule_appointment',
+      row: true,
+      states: ['scheduled'],
+      fields: [doctorField, serviceField, ...bookingTimes, reasonField],
+    ),
+    WorkAction(
+      'Record missed visit',
+      'missed_appointment',
+      row: true,
+      states: ['scheduled'],
+      fields: [reasonField],
+    ),
+    WorkAction(
       'Cancel',
       'cancel_appointment',
       row: true,
       confirm: true,
       states: ['scheduled'],
     ),
+  ],
+);
+const awaitingBedPage = WorkPage(
+  'Awaiting a bed',
+  'patient',
+  'awaiting_bed',
+  Icons.pending_actions_outlined,
+  description: 'Approved admissions in urgency order. Select an admission to see available beds in its department.',
+  columns: [
+    'full_name',
+    'mr_number',
+    'admission_urgency',
+    'expected_ward_type',
+    'department_name',
+    'doctor_name',
+    'approved_at',
   ],
 );
 const bedPage = WorkPage(
@@ -375,8 +594,9 @@ const bedPage = WorkPage(
     'ward_name',
     'room_number',
     'bed_number',
-    'operational_status',
+    'bed_condition',
     'occupancy',
+    'category',
     'full_name',
   ],
 );
@@ -389,6 +609,8 @@ const allocationsPage = WorkPage(
     'full_name',
     'mr_number',
     'encounter_status',
+    'admission_urgency',
+    'expected_ward_type',
     'ward_name',
     'room_number',
     'bed_number',
@@ -406,6 +628,7 @@ const allocationsPage = WorkPage(
           source: 'patient.awaiting_bed',
         ),
         FormFieldSpec('bed_id', 'Available bed', source: 'patient.bed_choices'),
+        placementField,
       ],
     ),
     WorkAction('Mark occupied', 'occupy_bed', row: true, states: ['reserved']),
@@ -420,6 +643,7 @@ const allocationsPage = WorkPage(
           source: 'patient.bed_choices',
         ),
         reasonField,
+        placementField,
       ],
       states: ['reserved', 'occupied'],
     ),
@@ -445,6 +669,9 @@ const paymentsPage = WorkPage(
     'amount',
     'allocated',
     'advance',
+    'refunded',
+    'reversed',
+    'net_received',
     'paid_at',
   ],
   actions: [
@@ -476,11 +703,18 @@ const paymentsPage = WorkPage(
 WorkPage notesPage(bool nursing) => WorkPage(
   'Notes and Handover',
   'clinical',
-  'clinical_notes',
+  'note_board',
   Icons.description_outlined,
   description:
       'Save a draft, review it, then sign. Signed notes can only be amended.',
-  columns: ['encounter_id', 'note_type', 'content', 'signed_at'],
+  columns: [
+    'full_name',
+    'mr_number',
+    'visit_label',
+    'note_type',
+    'content',
+    'signed_at',
+  ],
   actions: [
     WorkAction('Write note', 'save_note', fields: noteFields(nursing)),
     WorkAction(
@@ -489,7 +723,13 @@ WorkPage notesPage(bool nursing) => WorkPage(
       row: true,
       fields: noteFields(nursing),
     ),
-    const WorkAction('Sign note', 'sign_note', row: true, confirm: true),
+    const WorkAction(
+      'Sign note',
+      'sign_note',
+      row: true,
+      confirm: true,
+      fields: [replyDueField],
+    ),
     WorkAction(
       'Amend note',
       'amend_note',
@@ -562,19 +802,37 @@ const nursingTasksPage = WorkPage(
   'nursing_tasks',
   Icons.checklist,
   description: 'Complete signed tasks for your assigned patients.',
-  columns: ['full_name', 'mr_number', 'instructions', 'scheduled_at', 'status'],
+  columns: [
+    'full_name',
+    'mr_number',
+    'priority',
+    'timing',
+    'instructions',
+    'scheduled_at',
+    'status',
+  ],
   actions: [
-    WorkAction('Complete task', 'complete_task', row: true, confirm: true),
+    WorkAction(
+      'Complete task',
+      'complete_task',
+      row: true,
+      confirm: true,
+      fields: [
+        FormFieldSpec('reason', 'Reason for early completion', required: false),
+      ],
+    ),
   ],
 );
 const vitalsPage = WorkPage(
   'Vitals and Triage',
   'clinical',
-  'vital_signs',
+  'observation_board',
   Icons.monitor_heart_outlined,
   description: 'Record measured observations. No clinical ranges or thresholds are assumed.',
   columns: [
-    'encounter_id',
+    'full_name',
+    'mr_number',
+    'visit_label',
     'recorded_at',
     'entered_in_error_at',
     'weight_kg',
@@ -649,10 +907,20 @@ const vitalsPage = WorkPage(
 const ordersPage = WorkPage(
   'Orders',
   'clinical',
-  'clinical_orders',
+  'order_directory',
   Icons.medication_outlined,
   description: 'Create an order, add its items, then sign. Only signed orders enter nursing and lab queues.',
-  columns: ['encounter_id', 'order_type', 'priority', 'status', 'signed_at'],
+  columns: [
+    'full_name',
+    'mr_number',
+    'visit_label',
+    'order_type',
+    'priority',
+    'status',
+    'scheduled_at',
+    'created_at',
+    'signed_at',
+  ],
   actions: [
     WorkAction(
       'Create order',
@@ -662,7 +930,7 @@ const ordersPage = WorkPage(
         FormFieldSpec(
           'order_type',
           'Order type',
-          options: ['lab', 'medication', 'nursing_task'],
+          options: ['lab', 'medication', 'nursing_task', 'procedure'],
         ),
         FormFieldSpec(
           'priority',
@@ -712,6 +980,7 @@ const itemsPage = WorkPage(
     'mr_number',
     'order_type',
     'order_status',
+    'scheduled_at',
     'medication_name',
     'service_name',
     'instructions',
@@ -773,6 +1042,31 @@ const itemsPage = WorkPage(
     ),
   ],
 );
+const proceduresPage = WorkPage(
+  'Procedures',
+  'clinical',
+  'procedure_board',
+  Icons.medical_services_outlined,
+  description: 'Signed procedures for your patients. Confirm after performing the procedure. Completion creates one unbilled charge.',
+  columns: [
+    'full_name',
+    'mr_number',
+    'visit_label',
+    'service_name',
+    'instructions',
+    'priority',
+    'created_at',
+  ],
+  actions: [
+    WorkAction(
+      'Complete procedure',
+      'complete_procedure',
+      row: true,
+      confirm: true,
+      fields: [FormFieldSpec('reason', 'Completion note', kind: 'multiline')],
+    ),
+  ],
+);
 const medicationSchedulesPage = WorkPage(
   'Medication Schedules',
   'clinical',
@@ -811,9 +1105,14 @@ const medicationHistoryPage = WorkPage(
     'medication_name',
     'scheduled_at',
     'nurse_id',
+    'effective_outcome',
+    'verified_dose',
+    'verified_time',
     'status',
     'dose',
+    'administered_at',
     'entered_in_error_at',
+    'reviewed_at',
   ],
   actions: [
     WorkAction(
@@ -860,13 +1159,34 @@ const medicationsPage = WorkPage(
     ),
   ],
 );
+const openReportAction = WorkAction('Open report', 'open_report', row: true);
+const resultOwnerField = FormFieldSpec(
+  'followup_owner_id',
+  'Follow-up owner',
+  source: 'common.result_owner_choices',
+);
+const resultDueField = FormFieldSpec(
+  'due_at',
+  'Due time (Karachi)',
+  kind: 'datetime',
+);
 const resultsPage = WorkPage(
   'Results to Review',
   'common',
-  'results_to_review',
+  'result_inbox',
   Icons.fact_check_outlined,
-  columns: ['full_name', 'test_name', 'version_number', 'released_at'],
+  description: 'Review each released version. Open Reviewed to see previous decisions and follow-up.',
+  columns: [
+    'full_name',
+    'mr_number',
+    'test_name',
+    'version_number',
+    'released_at',
+    'action',
+    'reviewed_at',
+  ],
   actions: [
+    openReportAction,
     WorkAction(
       'Record review',
       'review_result',
@@ -877,13 +1197,79 @@ const resultsPage = WorkPage(
           'Review and follow-up action',
           options: ['reviewed', 'no_action', 'repeat_test', 'follow_up'],
         ),
+        resultOwnerField,
+        resultDueField,
+      ],
+    ),
+  ],
+);
+const resultWorkPage = WorkPage(
+  'Result follow-up',
+  'common',
+  'result_worklist',
+  Icons.assignment_turned_in_outlined,
+  description: 'Accept assigned work. For a repeat test, sign a new lab order for the same patient and test, then link it here.',
+  columns: [
+    'full_name',
+    'mr_number',
+    'test_name',
+    'version_number',
+    'action',
+    'status',
+    'owner_name',
+    'due_at',
+    'reviewer_name',
+    'decision_reason',
+  ],
+  actions: [
+    openReportAction,
+    WorkAction(
+      'Accept request',
+      'accept_result_work',
+      row: true,
+      confirm: true,
+      states: ['pending'],
+    ),
+    WorkAction(
+      'Complete follow-up',
+      'complete_result_work',
+      row: true,
+      states: ['accepted'],
+      fields: [FormFieldSpec('reason', 'Follow-up outcome', kind: 'multiline')],
+    ),
+    WorkAction(
+      'Link repeat order',
+      'link_repeat_order',
+      row: true,
+      states: ['accepted'],
+      fields: [
         FormFieldSpec(
-          'followup_owner_id',
-          'Follow-up owner',
-          source: 'security.staff_directory',
-          required: false,
+          'order_item_id',
+          'Signed repeat test',
+          source: 'common.repeat_order_choices',
         ),
       ],
+    ),
+    WorkAction(
+      'Close without repeat',
+      'close_repeat_request',
+      row: true,
+      confirm: true,
+      states: ['accepted'],
+      fields: [
+        FormFieldSpec(
+          'reason',
+          'Why the repeat is no longer needed',
+          kind: 'multiline',
+        ),
+      ],
+    ),
+    WorkAction(
+      'Assign owner',
+      'assign_result_work',
+      row: true,
+      states: ['needs_assignment', 'pending', 'accepted'],
+      fields: [resultOwnerField, resultDueField, reasonField],
     ),
   ],
 );
@@ -911,9 +1297,22 @@ const notificationsPage = WorkPage(
   'notification_board',
   Icons.notifications_outlined,
   description: 'Critical alerts remain active until explicitly acknowledged.',
-  columns: ['type', 'message', 'created_at', 'acknowledged_at'],
+  columns: [
+    'type',
+    'full_name',
+    'mr_number',
+    'test_name',
+    'version_number',
+    'task_status',
+    'message',
+    'created_at',
+    'read_at',
+    'acknowledged_at',
+  ],
   actions: [
+    WorkAction('Mark all read', 'mark_all_notifications_read', confirm: true),
     WorkAction('Mark read', 'read_notification', row: true),
+    WorkAction('Record review', 'review_notice', row: true),
     WorkAction(
       'Acknowledge',
       'acknowledge_notification',
@@ -931,9 +1330,11 @@ const documentsPage = WorkPage(
   columns: [
     'full_name',
     'mr_number',
-    'document_type',
+    'report_title',
+    'version_number',
+    'released_at',
     'uploaded_at',
-    'uploaded_by',
+    'uploader_name',
   ],
   actions: [WorkAction('Open document', 'open_document', row: true)],
 );
@@ -1404,6 +1805,8 @@ List<WorkPage> pagesFor(UserRole role) => [
       patientPage,
       visitPage,
       appointmentsPage,
+      followUpPage(reception: true),
+      awaitingBedPage,
       bedPage,
       allocationsPage,
       paymentsPage,
@@ -1443,6 +1846,12 @@ List<WorkPage> pagesFor(UserRole role) => [
                 'Outcome',
                 options: ['completed', 'refer', 'follow_up'],
               ),
+              FormFieldSpec(
+                'requested_for',
+                'Requested return date',
+                kind: 'date',
+              ),
+              documentationField,
             ],
             states: ['in_consultation'],
           ),
@@ -1454,7 +1863,21 @@ List<WorkPage> pagesFor(UserRole role) => [
             confirm: true,
             fields: [
               reasonField,
-              FormFieldSpec('expected_ward_type', 'Expected ward type'),
+              FormFieldSpec(
+                'expected_ward_type',
+                'Expected ward type',
+                options: [
+                  'general',
+                  'private',
+                  'semi_private',
+                  'isolation',
+                  'icu',
+                  'hdu',
+                  'emergency',
+                  'other',
+                ],
+              ),
+              documentationField,
               FormFieldSpec(
                 'admission_urgency',
                 'Admission urgency',
@@ -1473,7 +1896,10 @@ List<WorkPage> pagesFor(UserRole role) => [
       ),
       allergiesPage,
       notesPage(false),
+      consultsPage,
+      followUpPage(reception: false),
       medicationHistoryPage,
+      doseReviewsPage,
       const WorkPage(
         'My availability',
         'security',
@@ -1528,8 +1954,10 @@ List<WorkPage> pagesFor(UserRole role) => [
       ),
       ordersPage,
       itemsPage,
+      proceduresPage,
       medicationSchedulesPage,
       resultsPage,
+      resultWorkPage,
       vitalsPage,
       documentsPage,
     ],
@@ -1574,7 +2002,25 @@ List<WorkPage> pagesFor(UserRole role) => [
         'patient',
         'encounter_board',
         Icons.groups_outlined,
-        columns: ['full_name', 'mr_number', 'type', 'priority', 'status'],
+        actions: [
+          WorkAction(
+            'Accept outpatient work',
+            'accept_nursing_work',
+            row: true,
+            confirm: true,
+            states: ['open'],
+          ),
+        ],
+        columns: [
+          'full_name',
+          'mr_number',
+          'type',
+          'priority',
+          'doctor_name',
+          'department_name',
+          'waiting_minutes',
+          'status',
+        ],
       ),
       vitalsPage,
       allergiesPage,
@@ -1582,6 +2028,7 @@ List<WorkPage> pagesFor(UserRole role) => [
       medicationsPage,
       notesPage(true),
       medicationHistoryPage,
+      doseReviewsPage,
       allocationsPage,
       documentsPage,
     ],
@@ -1607,7 +2054,16 @@ List<WorkPage> pagesFor(UserRole role) => [
         'patient',
         'encounter_board',
         Icons.assignment_ind_outlined,
-        columns: ['full_name', 'mr_number', 'nurse_id', 'status'],
+        columns: [
+          'full_name',
+          'mr_number',
+          'bed_status',
+          'ward_name',
+          'bed_number',
+          'admission_urgency',
+          'nurse_id',
+          'status',
+        ],
         actions: [
           WorkAction(
             'Assign nurse',
@@ -1695,6 +2151,9 @@ List<WorkPage> pagesFor(UserRole role) => [
           'mr_number',
           'test_name',
           'priority',
+          'previous_barcode',
+          'rejection_reason',
+          'scheduled_at',
           'created_at',
         ],
         actions: [
@@ -1885,6 +2344,7 @@ List<WorkPage> pagesFor(UserRole role) => [
         ],
         actions: [
           WorkAction('Print report', 'print', row: true),
+          openReportAction,
           WorkAction('Attach report', 'upload_lab_report', row: true),
         ],
       ),
@@ -1896,11 +2356,14 @@ List<WorkPage> pagesFor(UserRole role) => [
         'finance',
         'unbilled_charges',
         Icons.receipt_long_outlined,
-        description:
-            'Completed services and bed days ready to add to a draft invoice.',
+        description: 'Service prices are estimates until added to a draft. A reissued charge keeps its original billed price.',
         columns: [
           'full_name',
+          'mr_number',
+          'admission_label',
           'description',
+          'pricing',
+          'tariff_version',
           'quantity',
           'unit_price',
           'charge_date',
@@ -1921,13 +2384,35 @@ List<WorkPage> pagesFor(UserRole role) => [
         ],
       ),
       const WorkPage(
+        'Bed Reconciliation',
+        'finance',
+        'bed_reconciliation',
+        Icons.bed_outlined,
+        description: 'Billing settles the highest occupied rate per patient and Karachi day. Today is provisional until midnight. Reservations are free.',
+        columns: [
+          'full_name',
+          'mr_number',
+          'admission_label',
+          'charge_date',
+          'unit_price',
+          'charge_state',
+          'reconcile_on',
+          'responsible',
+          'invoice_number',
+        ],
+        actions: [WorkAction('Review admission', 'review_bed_day', row: true)],
+      ),
+      const WorkPage(
         'Invoices',
         'finance',
         'invoice_dues',
         Icons.request_quote_outlined,
+        description: 'Resume an existing draft for the visit. A separate invoice requires approval from a different billing staff member.',
         columns: [
           'invoice_number',
           'full_name',
+          'mr_number',
+          'visit_label',
           'total',
           'paid',
           'due',
@@ -1939,7 +2424,35 @@ List<WorkPage> pagesFor(UserRole role) => [
             'Add consultation charge',
             'add_consultation_charge',
             row: true,
-            fields: [serviceField],
+            fields: [
+              FormFieldSpec(
+                'service_id',
+                'Consultation or follow-up',
+                source: 'finance.fee_choices',
+              ),
+            ],
+            states: ['draft'],
+          ),
+          WorkAction(
+            'Resume draft',
+            'resume_invoice',
+            row: true,
+            states: ['draft'],
+          ),
+          WorkAction(
+            'Request split invoice',
+            'request_split',
+            row: true,
+            confirm: true,
+            fields: [reasonField],
+            states: ['draft'],
+          ),
+          WorkAction(
+            'Abandon draft',
+            'abandon_draft',
+            row: true,
+            confirm: true,
+            fields: [reasonField],
             states: ['draft'],
           ),
           WorkAction(
@@ -1972,6 +2485,8 @@ List<WorkPage> pagesFor(UserRole role) => [
         Icons.list_alt,
         columns: [
           'invoice_number',
+          'full_name',
+          'mr_number',
           'invoice_status',
           'description',
           'quantity',
@@ -1979,6 +2494,8 @@ List<WorkPage> pagesFor(UserRole role) => [
           'discount',
           'tax',
           'line_total',
+          'tariff_version',
+          'priced_at',
         ],
         actions: [
           WorkAction(
@@ -2003,29 +2520,241 @@ List<WorkPage> pagesFor(UserRole role) => [
         'finance',
         'outstanding_dues',
         Icons.account_balance_wallet_outlined,
-        columns: ['invoice_number', 'full_name', 'phone', 'issued_at', 'due'],
+        columns: [
+          'invoice_number',
+          'full_name',
+          'mr_number',
+          'phone',
+          'issued_at',
+          'due',
+        ],
       ),
       paymentsPage,
+      const WorkPage(
+        'Applied Payments',
+        'finance',
+        'allocation_board',
+        Icons.payments_outlined,
+        description: 'Review each receipt and invoice. Only the remaining applied amount can be corrected.',
+        columns: [
+          'invoice_number',
+          'receipt_number',
+          'full_name',
+          'mr_number',
+          'gross_applied',
+          'credited',
+          'refunded',
+          'reversed',
+          'amount',
+          'paid_at',
+        ],
+        actions: [
+          WorkAction(
+            'Request correction',
+            'request_correction',
+            row: true,
+            confirm: true,
+            fields: [
+              FormFieldSpec(
+                'kind',
+                'Correction',
+                options: ['credit', 'refund', 'reversal'],
+              ),
+              FormFieldSpec('amount', 'Amount (PKR)', kind: 'money'),
+              reasonField,
+            ],
+          ),
+        ],
+      ),
+      const WorkPage(
+        'Billing Approvals',
+        'finance',
+        'approval_board',
+        Icons.fact_check_outlined,
+        description: 'A different billing staff member must check and decide each correction or split request.',
+        columns: [
+          'invoice_number',
+          'receipt_number',
+          'full_name',
+          'mr_number',
+          'kind',
+          'amount',
+          'reason',
+          'requester_name',
+          'requested_at',
+          'status',
+          'approver_name',
+          'decided_at',
+          'decision_note',
+          'split_number',
+        ],
+        actions: [
+          WorkAction(
+            'Approve request',
+            'approve_billing',
+            row: true,
+            confirm: true,
+            states: ['pending'],
+            fields: [
+              FormFieldSpec('reason', 'Approval note', kind: 'multiline'),
+            ],
+          ),
+          WorkAction(
+            'Reject request',
+            'reject_billing',
+            row: true,
+            confirm: true,
+            states: ['pending'],
+            fields: [
+              FormFieldSpec(
+                'reason',
+                'Reason for rejection',
+                kind: 'multiline',
+              ),
+            ],
+          ),
+        ],
+      ),
     ],
   },
   notificationsPage,
   messagesPage,
 ];
-String humanLabel(String key) => key
-    .split('_')
-    .map(
-      (word) => switch (word) {
-        '' => '',
-        'icu' ||
-        'hdu' ||
-        'mr' ||
-        'id' ||
-        'ipd' ||
-        'opd' ||
-        'cnic' ||
-        'bp' => word.toUpperCase(),
-        'spo2' => 'SpO2',
-        _ => word[0].toUpperCase() + word.substring(1),
-      },
-    )
-    .join(' ');
+
+/// Both list layouts use the same set of state columns.
+const statusFields = {
+  'priority',
+  'queue_status',
+  'status',
+  'admission_urgency',
+  'occupancy',
+  'timing',
+  'effective_outcome',
+  'allergy_status',
+  'bed_status',
+  'bed_condition',
+  'flag',
+  'encounter_status',
+  'order_status',
+  'result_status',
+  'invoice_status',
+  'task_status',
+  'task_state',
+  'operational_status',
+  'availability_status',
+  'triage_priority',
+};
+
+// Some read-only states are never selectable in an action.
+final _knownStates = <String>{
+  for (final role in UserRole.values)
+    for (final page in pagesFor(role))
+      for (final action in page.actions) ...[
+        ...action.states,
+        ...action.fields.expand((field) => field.options),
+      ],
+  'active',
+  'inactive',
+  'available',
+  'maintenance',
+  'occupied',
+  'reserved',
+  'overdue',
+  'scheduled',
+  'open',
+  'closed',
+  'cancelled',
+  'completed',
+  'paid',
+  'unpaid',
+  'partial',
+  'void',
+  'abandoned',
+  'resolved',
+  'declined',
+  'requested',
+  'admission_approved',
+  'review_pending',
+  'needs_assignment',
+  'normal',
+  'high',
+  'low',
+  'critical',
+  'critical_low',
+  'critical_high',
+  'unknown',
+  'known',
+  'none_known',
+  'unread',
+  'read',
+  'due',
+  'rejected',
+  'approved',
+  'released',
+  'accepted',
+  'signed',
+  'draft',
+  'in_progress',
+};
+final _reportedStates = <String>{};
+final _stateCode = RegExp(r'^[a-z][a-z0-9_]{0,49}$');
+
+String statusLabel(String value) {
+  // Only machine codes from state fields, never a row, identifier or note.
+  if (kDebugMode &&
+      _stateCode.hasMatch(value) &&
+      !_knownStates.contains(value) &&
+      _reportedStates.add(value)) {
+    debugPrint('Unmapped workflow state: $value');
+  }
+  return value == 'known' ? 'Reported allergy' : humanLabel(value);
+}
+
+/// Format controlled values only. Staff-entered names and narrative text
+/// must keep their original spelling, punctuation and underscores.
+String staffValue(String field, String value) => switch (field) {
+  _ when statusFields.contains(field) => statusLabel(value),
+  'kind' ||
+  'document_type' ||
+  'note_type' ||
+  'gender' ||
+  'order_type' ||
+  'action' ||
+  'type' ||
+  'category' ||
+  'expected_ward_type' ||
+  'disposition' ||
+  'automatic_flag' ||
+  'department_type' ||
+  'method' ||
+  'severity' ||
+  'roles' ||
+  'source_type' ||
+  'charge_type' ||
+  'price_basis' => humanLabel(value),
+  _ => value,
+};
+
+String humanLabel(String key) => switch (key) {
+  'none_known' => 'No known allergies',
+  'stat' => 'STAT',
+  _ =>
+    key
+        .split('_')
+        .map(
+          (word) => switch (word) {
+            '' => '',
+            'icu' ||
+            'hdu' ||
+            'mr' ||
+            'id' ||
+            'ipd' ||
+            'opd' ||
+            'cnic' ||
+            'bp' => word.toUpperCase(),
+            'spo2' => 'SpO2',
+            _ => word[0].toUpperCase() + word.substring(1),
+          },
+        )
+        .join(' '),
+};

@@ -1,12 +1,16 @@
 // Run after flutter test tool/export_workspace_test.dart against the local web build.
 // Each role gets its own browser context. Intercept the API before loading Flutter.
 import {chromium} from 'playwright-core';
-import {readFileSync} from 'node:fs';
+import {readFileSync,realpathSync} from 'node:fs';
+import {createServer} from 'node:http';
+import {sendWebAsset} from './web_assets.mjs';
 
 const pages = JSON.parse(readFileSync('build/workspaces.json'));
-const roles = process.argv.length > 2 ? process.argv.slice(2) :
+const isolated=process.argv.includes('--isolated');
+const selected=process.argv.slice(2).filter(x=>x!=='--isolated');
+const roles = selected.length ? selected :
   Object.keys(pages).filter(role => role !== 'admin');
-const base = 'http://127.0.0.1:5237';
+let base = 'http://127.0.0.1:5237',server;
 const browser = await chromium.launch({channel:'chrome', headless:true});
 let checks = 0, failures = 0, opened = 0;
 async function exercise(role) {
@@ -37,16 +41,18 @@ async function exercise(role) {
     encounter_board:[{id:'open',full_name:'Current Patient',mr_number:'MR01',status:'open',queue_rank:0,department_id:'med'},
       {id:'admit',full_name:'Admitted Patient',mr_number:'MR03',status:'admitted',queue_rank:0,department_id:'med',nurse_id:user.id},
       {id:'closed',full_name:'Past Patient',mr_number:'MR02',status:'completed',queue_rank:1,department_id:'med'}],
-    pending_orders:[{id:'test-item',full_name:'Current Patient',test_name:'Laboratory test'}],
+    pending_orders:[{id:'test-item',full_name:'Current Patient',mr_number:'MR01',test_name:'Laboratory test'}],
     handover_choices:[{id:'n',encounter_id:'admit',full_name:'Ward Nurse'},
       {id:'s',encounter_id:'elsewhere',full_name:'Outside Nurse'}],
-    invoice_dues:[{id:'bill',encounter_id:'closed',invoice_number:'INV1',status:'draft',total:100,paid:0,due:100}],
-    line_board:[{id:'line',invoice_id:'bill',invoice_status:'draft',description:'Fee',line_total:100,quantity:1,unit_price:100,discount:0,tax:0}],
+    fee_choices:[{...active,id:'fee',name:'Medical fee',type:'consultation',price:100,tariff_version:1,encounter_id:'closed'},
+      {...active,id:'other',name:'Surgery fee',type:'consultation',department_id:'surg',encounter_id:'other'}],
+    invoice_dues:[{id:'bill',encounter_id:'closed',invoice_number:'INV-000001',mr_number:'MR02',full_name:'Past Patient',status:'draft',total:100,paid:0,due:100}],
+    line_board:[{id:'line',invoice_id:'bill',invoice_number:'INV-000001',mr_number:'MR02',full_name:'Past Patient',invoice_status:'draft',description:'Fee',line_total:100,quantity:1,unit_price:100,discount:0,tax:0}],
   };
   await page.route('**/*',async route=>{
     const req=route.request(), url=new URL(req.url()), key=url.pathname.split('/').at(-1);
     if (url.origin===base) return route.continue();
-    if (!url.hostname.endsWith('.supabase.co')) return route.abort();
+    if (isolated ? url.hostname!=='hms-test.invalid' : !url.hostname.endsWith('.supabase.co')) return route.abort();
     let json=[];
     if(url.pathname==='/auth/v1/token') json={access_token:'fixture',refresh_token:'fixture',expires_in:3600,token_type:'bearer',user};
     else if(url.pathname==='/auth/v1/user') json=user;
@@ -127,7 +133,7 @@ async function exercise(role) {
     }
     if(role==='doctor'){
       await click('My Patients'); await action('View details');
-      check((await snapshot()).includes('Technical references'),'visit references collapsed');
+      check(!(await snapshot()).includes('Technical references'),'staff details omit database keys');
       await click('Close');
       await click('Follow-up appointments'); await click('Book follow-up'); await click('Choose Service');
       await options('Medical fee',/Surgery fee|Laboratory test/); await click('Cancel'); await click('Cancel');
@@ -182,11 +188,11 @@ async function exercise(role) {
       await enter('Line discount (PKR)','101'); await click('Save');
       check(/discount cannot|discount must|discount exceeds/i.test(await snapshot()),'discount above total rejected');
       await click('Cancel'); await click('Invoices'); await action('Add consultation charge');
-      await click('Choose Service'); await options('Medical fee',/Surgery fee|Laboratory test/);
+      await click('Choose Consultation or follow-up'); await options('Medical fee',/Surgery fee|Laboratory test/);
       await click('Cancel'); await click('Cancel');
       setup.encounter_board.find(r=>r.id==='closed').status='open';
       await action('Add consultation charge');
-      check(await button('Choose Service').isDisabled(),'open consultation cannot be billed');
+      check(await button('Choose Consultation or follow-up').isDisabled(),'open consultation cannot be billed');
     }
     console.log('Completed',role,pages[role].length,'pages');
   }catch(e){
@@ -198,9 +204,16 @@ async function exercise(role) {
   }
 }
 try{
+  if(isolated){
+    const root=realpathSync('build/care-mock');
+    server=createServer((req,res)=>sendWebAsset(root,req,res));
+    await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+    base='http://127.0.0.1:'+server.address().port;
+  }
   for(let i=0;i<roles.length;i+=2) await Promise.all(roles.slice(i,i+2).map(exercise));
 }finally{
   await browser.close();
+  server?.close();
 }
 console.log({opened,checks,failures});
 if(failures)process.exitCode=1;

@@ -160,9 +160,21 @@ class Receipts extends Capture {
     String search = '',
   }) async {
     final record = switch (table) {
-      'payment_allocations' => {'invoice_id': 'invoice', 'amount': '30.00'},
-      'patients' => {'mr_number': 'MR-1'},
-      'invoices' => {'invoice_number': 'INV-1'},
+      'receipt_review' => {
+        'id': 'receipt',
+        'full_name': 'Test Patient',
+        'mr_number': 'MR-1',
+        'receipt_number': 'RCPT-1',
+        'amount': '30.00',
+        'allocated': '30.00',
+        'advance': '0.00',
+        'net_received': '30.00',
+        'refunded': 0,
+        'reversed': 0,
+        'allocations': [
+          {'invoice_number': 'INV-1', 'amount': '30.00'},
+        ],
+      },
       _ => throw StateError(table),
     };
     return AppSuccess([HmsRecord(record)]);
@@ -195,9 +207,20 @@ class PickerGateway extends Capture {
         }),
       ]);
     }
-    if (table == 'line_board') {
+    if (table == 'invoice_review') {
       return AppSuccess([
-        HmsRecord({'description': 'DEMO line', 'line_total': '12.50'}),
+        HmsRecord({
+          'id': 'inv',
+          'invoice_number': 'INV-000001',
+          'full_name': 'Patient A',
+          'mr_number': 'MR-A',
+          'draft_revision': 7,
+          'status': 'draft',
+          'total': '12.50',
+          'lines': [
+            {'description': 'DEMO line', 'line_total': '12.50'},
+          ],
+        }),
       ]);
     }
     if (table == 'draft_order_choices') {
@@ -206,6 +229,8 @@ class PickerGateway extends Capture {
           HmsRecord({
             'id': kind,
             'display_name': 'Order $kind',
+            'full_name': 'Patient A',
+            'mr_number': 'MR-A',
             'encounter_id': 'A',
             'order_type': kind,
           }),
@@ -249,6 +274,7 @@ void main() {
         itemsPage.actions.firstWhere((a) => a.command == 'edit_order_item'),
         row: HmsRecord({
           'id': 'item',
+          'encounter_id': 'A',
           'order_type': 'nursing_task',
           'service_id': 'svc',
           'instructions': 'Task',
@@ -396,7 +422,11 @@ void main() {
         t,
         gw,
         action,
-        row: HmsRecord({'id': 'order', 'order_type': 'medication'}),
+        row: HmsRecord({
+          'id': 'order',
+          'encounter_id': 'A',
+          'order_type': 'medication',
+        }),
       );
       expect(find.textContaining('Set a schedule'), findsOneWidget);
       expect(
@@ -429,6 +459,8 @@ void main() {
     expect(find.text('Total PKR 12.50'), findsOneWidget);
     await tap(t, 'Confirm');
     expect(gw.calls.single['command'], 'issue_invoice');
+    expect(gw.calls.single['draft_revision'], 7);
+    expect(gw.calls.single['reviewed_total'], '12.50');
   });
   Future<void> choose(WidgetTester tester, String name) async {
     await tester.tap(find.byTooltip('Choose $name'));

@@ -14,7 +14,7 @@ export function service(){
  return client(env.SUPABASE_SECRET_KEY);
 }
 import {accounts} from './staging_vault.mjs';
-export {accounts,persist} from './staging_vault.mjs';
+export {accounts,persist,fixtureUsername} from './staging_vault.mjs';
 export const generate=()=>randomBytes(21).toString('base64url')+'!a5';
 export async function signIn(account){
  const db=client(key);

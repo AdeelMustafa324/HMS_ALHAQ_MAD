@@ -1,4 +1,6 @@
+import {reviewedInvoice} from './local_database.mjs';
 import assert from 'node:assert/strict';
+import {reviewedResult} from './local_database.mjs';
 export async function testCompletion({db,command,rejects,as,ids,dept,patient,visit,ipd,ward,service,report}) {
  const order=await command('doctor','clinical','create_order',{encounter_id:ipd,order_type:'medication',priority:'routine'});
  const med=await command('doctor','clinical','add_order_item',{order_id:order,medication_name:'Synthetic test medication',dose:'Prescribed dose',route:'Test route',frequency:'Test frequency'});
@@ -37,7 +39,7 @@ export async function testCompletion({db,command,rejects,as,ids,dept,patient,vis
  assert.equal((await db.query('select id from clinical.scheduled_doses where order_item_id=$1',[replacement])).rows.length,0);
  await rejects('head_nurse','hospital','set_nurse_ward',{ward_id:ward,nurse_id:ids.nurse,status:'inactive'},/Reassign/);
  await command('head_nurse','hospital','set_nurse_ward',{ward_id:ward,nurse_id:ids.nurse2,status:'inactive'});
- await rejects('head_nurse','patient','assign_nurse',{id:ipd,nurse_id:ids.nurse2,reason:'Fixture'},/ward/);
+ await rejects('head_nurse','patient','assign_nurse',{id:ipd,nurse_id:ids.nurse2,expected_nurse_id:ids.nurse,reason:'Fixture'},/ward/);
  await command('head_nurse','hospital','set_nurse_ward',{ward_id:ward,nurse_id:ids.nurse2,status:'active'});
  await rejects('nurse','hospital','set_nurse_ward',{ward_id:ward,nurse_id:ids.nurse2,status:'inactive'},/assignment/);
  const amendedReport=await command('lab','laboratory','amend_result',{id:report,reason:'Synthetic correction'});
@@ -49,7 +51,8 @@ export async function testCompletion({db,command,rejects,as,ids,dept,patient,vis
  await rejects('lab2','laboratory','override_result_flag',{id:value,flag:'normal',reason:'Not author'},/own draft/);
  await command('lab','laboratory','save_result_value',{result_id:amendedReport,component_code:'A',value:'25'});
  assert.equal((await db.query('select override_reason from laboratory.lab_result_values where id=$1',[value])).rows[0].override_reason,null);
- await command('lab2','laboratory','verify_result',{id:amendedReport});
+ await as('lab2');
+ await command('lab2','laboratory','verify_result',await reviewedResult(db,amendedReport));
  await rejects('lab','laboratory','override_result_flag',{id:value,flag:'normal',reason:'Locked'},/draft/);
  const consultation=await command('admin','hospital','save_service',{department_id:dept,name:'Synthetic consultation',code:'CONSULT-TEST',type:'consultation',price:'2500',status:'active'});
  const invoice=await command('billing','finance','create_invoice',{encounter_id:visit});
@@ -60,10 +63,11 @@ export async function testCompletion({db,command,rejects,as,ids,dept,patient,vis
  assert.equal(line,await command('billing','finance','add_consultation_charge',{id:invoice,service_id:consultation},'consultation-once'));
  await rejects('billing','finance','add_consultation_charge',{id:invoice,service_id:consultation},/already/);
  const duplicate=await command('billing','finance','create_invoice',{encounter_id:visit});
+ assert.equal(duplicate,invoice,'resume the existing draft');
  await rejects('billing','finance','add_consultation_charge',{id:duplicate,service_id:consultation},/already/);
  await rejects('receptionist','finance','add_consultation_charge',{id:duplicate,service_id:consultation},/authorized/);
  assert.equal((await db.query('select unit_price from finance.invoice_items where id=$1',[line])).rows[0].unit_price,'2500.00');
- await command('billing','finance','issue_invoice',{id:invoice});
+ await command('billing','finance','issue_invoice',await reviewedInvoice(db,invoice));
  await command('receptionist','patient','print',{id:visit,document_kind:'token_slip'});
  await rejects('receptionist','patient','print',{id:visit,document_kind:'consultation_slip'},/Clinical access/);
  await command('doctor','patient','print',{id:visit,document_kind:'consultation_slip'});

@@ -93,7 +93,9 @@ export async function seed({admin,service,key,staffPassword}){
   const original=await visit(2);
   const called=await command('call','doctor','patient','call',{id:original});
   const started=await command('start','doctor','patient','start_consultation',{id:original},[called]);
-  const inpatient=await command('admission','doctor','patient','approve_admission',{id:original,reason:'DEMO admission',expected_ward_type:'general',admission_urgency:'routine'},[started]);
+  const assessment=await command('assessment','doctor','clinical','save_note',{encounter_id:original,note_type:'consultation',content:'DEMO admission assessment'},[started]);
+  const documented=await command('assessment-signed','doctor','clinical','sign_note',{id:assessment});
+  const inpatient=await command('admission','doctor','patient','approve_admission',{id:original,reason:'DEMO admission',expected_ward_type:'general',admission_urgency:'routine'},[documented]);
   await visit(0);
   await visit(1);
   const allocation=await reception('allocate','allocate_bed',{encounter_id:inpatient,bed_id:bed});

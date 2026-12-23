@@ -1,10 +1,10 @@
 # Documentation index
 
-Start with the [build log](itrations/00.md), [current web verification](VERIFICATION_2026-12-21.md) and [demo guide](../DEMO.md). Findings dated 15 to 18 December and the earlier 21 December preview describe earlier states of the project.
+Start with the [23 December staging deployment](../Documents/findings%20solutions/Done%20work/Deployment.md), [workflow reports](../Documents/findings%20solutions/Done%20work/README.md) and [demo guide](../DEMO.md).
 
 [Live demo recovery guide](LIVE_TEST_SOLUTIONS.md) covers the confirmed CLI and app project mismatch, all seven function routes and the verification sequence.
 
-See [21 December verification](VERIFICATION_2026-12-21.md) for the current status. The earlier reviews below describe past findings.
+The [21 December verification](VERIFICATION_2026-12-21.md) and [build log](itrations/00.md) document the earlier staging baseline.
 
 | Document | Purpose |
 |---|---|
@@ -19,7 +19,10 @@ See [21 December verification](VERIFICATION_2026-12-21.md) for the current statu
 | [DATABASE_FIXES.md](DATABASE_FIXES.md) | F01-F22 database repairs and regression mapping. |
 | [DATABASE_AUDIT.md](DATABASE_AUDIT.md) | Historical pre-fix findings; not the current readiness report. |
 | [DATABASE_AUDIT_EVIDENCE.json](DATABASE_AUDIT_EVIDENCE.json) | Regenerated local database regression results. |
-| [schema_contract.json](schema_contract.json), [SCHEMA_CONSTRAINTS.json](SCHEMA_CONSTRAINTS.json) | Locally generated 33-table, 89-FK schema reference. |
+| [BILLING_UPGRADE_CHECK.sql](BILLING_UPGRADE_CHECK.sql) | Inventory and exceptional cases to review before upgrading a copy of revision 123. |
+| [BILLING_RECONCILIATION.sql](BILLING_RECONCILIATION.sql) | Check invoice totals, receipt corrections, claims and tariff history after 126. |
+| [FINDINGS_RECHECK.sql](FINDINGS_RECHECK.sql) | Read-only aggregate review of D01–D11 at revision 126. |
+| [schema_contract.json](schema_contract.json), [SCHEMA_CONSTRAINTS.json](SCHEMA_CONSTRAINTS.json) | Locally generated 39-table, 119-FK schema reference at revision 126. |
 | [DATABASE_CATALOG_REVIEW.sql](DATABASE_CATALOG_REVIEW.sql) | Detailed read-only installed columns, policies, grants, constraints and triggers. |
 | [DATABASE_ORPHAN_CHECK.sql](DATABASE_ORPHAN_CHECK.sql) | Read-only orphan diagnostics; does not authorize cleanup. |
 | [DATABASE_CONCURRENCY.md](DATABASE_CONCURRENCY.md) | Real-session, service, load and recovery acceptance procedures. |

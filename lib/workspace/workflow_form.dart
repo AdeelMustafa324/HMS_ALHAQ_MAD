@@ -9,7 +9,11 @@ import '../core/auth/staff_profile.dart';
 import '../core/repositories/draft_store.dart';
 import '../core/supabase_config.dart';
 import '../core/repositories/schema_repository.dart';
+import '../core/repositories/billing_document.dart';
+import 'billing_widgets.dart';
 import 'catalog.dart';
+import 'care_widgets.dart';
+import 'lab_report.dart';
 import 'record_widgets.dart';
 import 'workspace_controller.dart';
 import 'workflow_validation.dart';
@@ -24,7 +28,10 @@ class WorkflowForm extends StatefulWidget {
     required this.controller,
     required this.schema,
     this.record,
+    this.pinned,
+    this.onSaved,
     this.preview = false,
+    this.documentationException = false,
     this.draftOwner,
     this.staffDepartment,
     this.role,
@@ -34,7 +41,13 @@ class WorkflowForm extends StatefulWidget {
   final WorkspaceController controller;
   final String schema;
   final HmsRecord? record;
+
+  /// A shortcut fixes one reference without turning creation into an edit.
+  final (String, HmsRecord)? pinned;
+  final void Function(CommandSaved receipt, Map<String, dynamic> submitted)?
+  onSaved;
   final bool preview;
+  final bool documentationException;
   final String? draftOwner, staffDepartment;
   final UserRole? role;
   final DraftStore draftStore;
@@ -50,6 +63,12 @@ class _WorkflowFormState extends State<WorkflowForm> {
   String? error;
   final rejectedEdits = <String, String>{};
   dynamic invoiceDue;
+  HmsRecord? reviewedInvoice, selectedFee;
+  List<HmsRecord>? existingDrafts;
+  bool get waitingForDraft =>
+      command == 'create_invoice' &&
+      values['encounter_id'] != null &&
+      existingDrafts == null;
   Map? resultComponent;
   bool get requestingRecipient =>
       widget.action.command == 'save_note' &&
@@ -57,7 +76,38 @@ class _WorkflowFormState extends State<WorkflowForm> {
 
   HmsRecord? patientContext;
   int patientGeneration = 0;
+  String? checkingVisit;
+  bool checkingPatient = false, patientUnavailable = false;
+  bool get orderAction => const {
+    'create_order',
+    'sign_order',
+    'add_order_item',
+    'edit_order_item',
+    'configure_schedule',
+    'amend_order',
+    'stop_order',
+    'cancel_order',
+    'complete_procedure',
+  }.contains(command);
+  bool get identityBlocked =>
+      orderAction &&
+      (checkingPatient ||
+          patientUnavailable ||
+          patientContext?.hasPatientIdentity != true);
+
   Future<AppResult<List<HmsRecord>>>? resultValues;
+  HmsRecord? reviewReport;
+  bool updatedReview = false;
+  bool get labReview => const {
+    'verify_result',
+    'release_result',
+    'review_result',
+    'amend_result',
+  }.contains(command);
+  bool get needsResultOwner =>
+      command == 'assign_result_work' ||
+      (command == 'review_result' &&
+          const {'follow_up', 'repeat_test'}.contains(values['action']));
   bool saving = false, reviewReady = true;
   late String requestId = _uuid();
   DraftSession? draft;
@@ -67,8 +117,34 @@ class _WorkflowFormState extends State<WorkflowForm> {
   String? selectedDepartment;
   bool get membership => widget.action.command == 'set_nurse_ward';
   bool get consultation => widget.action.command == 'add_consultation_charge';
-  bool get booking => widget.action.command == 'book_appointment';
-  String? get serviceDepartment => consultation
+  bool get booking => const [
+    'book_appointment',
+    'book_follow_up',
+    'reschedule_appointment',
+  ].contains(widget.action.command);
+  HmsRecord? selectedBed;
+  bool replaceBed = false;
+  String? get pinnedKey => replaceBed ? null : widget.pinned?.$1;
+  String get command => widget.action.command;
+  bool get placementMismatch {
+    final expected =
+        (command == 'transfer_bed' ? widget.record : patientContext)?.text(
+          'expected_ward_type',
+        ) ??
+        '';
+    final actual = selectedBed?.text('category') ?? '';
+    return actual.isNotEmpty &&
+        expected.isNotEmpty &&
+        actual.toLowerCase() != expected.toLowerCase();
+  }
+
+  bool get earlyTask =>
+      command == 'complete_task' &&
+      (DateTime.tryParse(widget.record?.text('scheduled_at') ?? '')
+              ?.isAfter(DateTime.now()) ??
+          false);
+  String? get serviceDepartment =>
+      consultation || (isOrderItem && orderType == 'procedure')
       ? patientContext?.text('department_id')
       : values.containsKey('doctor_id')
       ? selectedDepartment
@@ -97,8 +173,16 @@ class _WorkflowFormState extends State<WorkflowForm> {
     if (widget.record?.text('mr_number').isNotEmpty ?? false) {
       patientContext = widget.record;
     }
+    if (booking) {
+      selectedDepartment = widget.record?.values['department_id'] as String?;
+    }
     final encounterId = widget.record?.text('encounter_id') ?? '';
-    if (encounterId.isNotEmpty && !widget.preview) _loadPatient(encounterId);
+    if (encounterId.isNotEmpty &&
+        !widget.preview &&
+        !labReview &&
+        (widget.schema != 'finance' || consultation)) {
+      _loadPatient(encounterId);
+    }
     if ([
           'sign_order',
           'issue_invoice',
@@ -115,6 +199,16 @@ class _WorkflowFormState extends State<WorkflowForm> {
     for (final field in widget.action.fields) {
       final initial =
           isDose ||
+              command == 'reconcile_dose' ||
+              command == 'reply_consult' ||
+              command == 'reassign_consult' ||
+              command == 'assign_result_work' ||
+              command == 'review_result' ||
+              command == 'resolve_follow_up' ||
+              (command == 'book_follow_up' && field.key == 'doctor_id') ||
+              field.key == 'placement_reason' ||
+              (command == 'set_allergy_status' &&
+                  field.key == 'allergy_status') ||
               widget.action.command == 'save_test_component' ||
               (widget.action.command == 'reassign' &&
                   field.key == 'doctor_id') ||
@@ -126,7 +220,10 @@ class _WorkflowFormState extends State<WorkflowForm> {
                   field.key == 'bed_id') ||
               field.key == 'reason' ||
               field.key == 'definition_change_reason' ||
-              (widget.action.command == 'allocate_payment' &&
+              (const [
+                    'allocate_payment',
+                    'request_correction',
+                  ].contains(command) &&
                   field.key == 'amount')
           ? null
           : widget.record?.values[field.key] ??
@@ -140,11 +237,26 @@ class _WorkflowFormState extends State<WorkflowForm> {
             ? initial
             : (field.key == 'category' && initial != null
                   ? null
-                  : (field.required && !isDose ? field.options.first : null));
+                  : (field.required &&
+                            !isDose &&
+                            ![
+                              'outcome',
+                              'expected_ward_type',
+                            ].contains(field.key) &&
+                            command != 'request_correction' &&
+                            command != 'resolve_follow_up' &&
+                            command != 'review_result' &&
+                            command != 'set_allergy_status'
+                        ? field.options.first
+                        : null));
       } else if (field.source != null) {
         values[field.key] = initial;
         labels[field.key] = initial == null
             ? ''
+            : command == 'reschedule_appointment'
+            ? widget.record!.text(
+                field.key == 'doctor_id' ? 'booked_doctor' : 'service_name',
+              )
             : membership && widget.record != null
             ? widget.record!.text(
                 field.key == 'ward_id' ? 'ward_name' : 'full_name',
@@ -156,6 +268,29 @@ class _WorkflowFormState extends State<WorkflowForm> {
               ? ''
               : initialFieldText(field, initial),
         );
+      }
+    }
+    if (widget.pinned case (final key, final row)) {
+      values[key] = row.id;
+      labels[key] = selectionLabel(row);
+      if (key == 'bed_id') {
+        selectedBed = row;
+        selectedDepartment = row.values['department_id'] as String?;
+      } else {
+        patientContext = row;
+        if (key == 'encounter_id' && command == 'allocate_bed') {
+          selectedDepartment = row.values['department_id'] as String?;
+        }
+        if (key == 'encounter_id' && orderAction && !widget.preview) {
+          _loadPatient(row.id);
+        }
+        if (key == 'order_id') {
+          orderType = row.text('order_type');
+          if (!widget.preview) _loadPatient(row.text('encounter_id'));
+        }
+        if (canRecover && encounterDraft) {
+          _openDraft(key == 'order_id' ? 'order:${row.id}' : 'visit:${row.id}');
+        }
       }
     }
     if (canRecover && !encounterDraft) _openDraft(widget.record?.id ?? 'new');
@@ -198,10 +333,13 @@ class _WorkflowFormState extends State<WorkflowForm> {
       patientGeneration++;
       if (isOrderItem) {
         orderType = selected.text('order_type');
-        patientContext = null;
+        patientContext = selected;
         _loadPatient(selected.text('encounter_id'));
       } else {
         patientContext = selected;
+        patientUnavailable = false;
+        checkingPatient = false;
+        checkingVisit = selected.id;
       }
       for (final f in widget.action.fields) {
         controllers[f.key]?.clear();
@@ -209,11 +347,18 @@ class _WorkflowFormState extends State<WorkflowForm> {
           values[f.key] = null;
           labels.remove(f.key);
         } else if (f.options.isNotEmpty) {
-          values[f.key] = f.required ? f.options.first : null;
+          values[f.key] = f.required && command != 'set_allergy_status'
+              ? f.options.first
+              : null;
         }
       }
       values[scopeKey] = selected.id;
-      labels[scopeKey] = selectionLabel(selected);
+      labels[scopeKey] = selectionLabel(
+        selected,
+        source: isOrderItem
+            ? 'clinical.draft_order_choices'
+            : 'patient.encounter_board',
+      );
       restoringDraft = false;
       if (canRecover) {
         _openDraft(
@@ -248,12 +393,14 @@ class _WorkflowFormState extends State<WorkflowForm> {
         } else {
           values[field.key] = data[field.key];
           final savedLabels = saved['labels'];
-          labels[field.key] =
-              (savedLabels is Map
-                  ? savedLabels[field.key]?.toString()
-                  : null) ??
-              data[field.key]?.toString() ??
-              '';
+          final label = savedLabels is Map
+              ? savedLabels[field.key]?.toString()
+              : null;
+          labels[field.key] = label != null && !containsInternalKey(label)
+              ? label
+              : field.source != null
+              ? 'Name unavailable'
+              : '';
         }
       }
     }
@@ -275,38 +422,147 @@ class _WorkflowFormState extends State<WorkflowForm> {
     });
   }
 
-  Future<void> _loadPatient(String id) async {
-    final generation = ++patientGeneration;
+  Future<HmsRecord?> _currentVisit(String id) async {
+    if (id.isEmpty) return null;
     final response = await widget.controller.gateway.list(
       'patient',
       'encounter_board',
       filters: {'id': id},
     );
-    if (mounted &&
-        generation == patientGeneration &&
-        response is AppSuccess<List<HmsRecord>> &&
-        response.data.isNotEmpty) {
-      setState(() => patientContext = response.data.first);
+    if (response is! AppSuccess<List<HmsRecord>> || response.data.length != 1) {
+      return null;
     }
+    final row = response.data.single;
+    if (row.id != id || !row.hasPatientIdentity) {
+      return null;
+    }
+    return row;
+  }
+
+  void _setVisit(HmsRecord? row) {
+    checkingPatient = false;
+    patientUnavailable = row == null;
+    patientContext = row;
+    if (orderAction && values[scopeKey] != null) {
+      labels[scopeKey] = row == null
+          ? 'Name unavailable'
+          : isOrderItem
+          ? '${selectionLabel(row)} · ${humanLabel(orderType)}'
+          : selectionLabel(row);
+    }
+  }
+
+  Future<void> _loadPatient(String id) async {
+    final generation = ++patientGeneration;
+    if (orderAction) {
+      checkingVisit = id;
+      checkingPatient = true;
+      patientUnavailable = false;
+      patientContext = null;
+    }
+    final row = await _currentVisit(id);
+    if (!mounted || generation != patientGeneration) return;
+    if (orderAction) {
+      setState(() => _setVisit(row));
+    } else if (row != null) {
+      setState(() => patientContext = row);
+    }
+  }
+
+  Future<bool> _reviewIdentity(Map<String, dynamic> payload) async {
+    final generation = ++patientGeneration;
+    final previous = patientContext!;
+    final id = checkingVisit ?? previous.id;
+    final row = await _currentVisit(id);
+    if (!mounted || generation != patientGeneration) return false;
+    if (row == null ||
+        row.text('full_name') != previous.text('full_name') ||
+        row.text('mr_number') != previous.text('mr_number') ||
+        row.text('patient_id') != previous.text('patient_id')) {
+      setState(() {
+        saving = false;
+        _setVisit(row);
+        error = row == null ? null : 'Patient details changed. Review the updated name and MR before saving again.';
+      });
+      return false;
+    }
+    payload['reviewed_visit'] = {
+      'id': id,
+      'mr_number': row.text('mr_number'),
+      'full_name': row.text('full_name'),
+    };
+    return true;
   }
 
   Future<AppResult<List<HmsRecord>>> _loadReview() async {
     final gateway = widget.controller.gateway;
     final id = widget.record!.id;
+    if (command == 'issue_invoice') {
+      reviewReady = false;
+      reviewedInvoice = null;
+      final response = await readBillingDocument(gateway, id, draft: true);
+      if (response is AppFailure<HmsRecord>) {
+        return AppFailure(response.message);
+      }
+      final current = (response as AppSuccess<HmsRecord>).data;
+      final rows = billingLines(current);
+      if (rows.isEmpty) {
+        return const AppFailure('Add charges to this draft before issuing.');
+      }
+      if (mounted) {
+        setState(() {
+          reviewedInvoice = current;
+          patientContext = current;
+          reviewReady = true;
+        });
+      }
+      return AppSuccess(rows);
+    }
+    if (labReview) {
+      reviewReady = false;
+      reviewReport = null;
+      final response = await readLabReport(
+        gateway,
+        id,
+        encounterId: widget.record!.text('encounter_id'),
+      );
+      if (response is AppFailure<HmsRecord>) {
+        return AppFailure(response.message);
+      }
+      final report = (response as AppSuccess<HmsRecord>).data;
+      final eligible = switch (command) {
+        'verify_result' =>
+          report.text('status') == 'draft' &&
+              report.text('entered_by') != widget.draftOwner,
+        'release_result' =>
+          report.text('status') == 'verified' &&
+              report.text('entered_by') != widget.draftOwner,
+        _ => const {'released', 'amended'}.contains(report.text('status')),
+      };
+      if (!eligible) {
+        return const AppFailure(
+          'This version is no longer eligible. Refresh the list.',
+        );
+      }
+      if (mounted) {
+        setState(() {
+          reviewReport = report;
+          patientContext = report;
+          reviewReady = true;
+        });
+      }
+      return AppSuccess(reportRows(report, 'components'));
+    }
     final result = await switch (widget.action.command) {
       'sign_order' => loadReviewRows(gateway, 'clinical', 'item_board', {
         'order_id': id,
       }),
-      'issue_invoice' => loadReviewRows(gateway, 'finance', 'line_board', {
-        'invoice_id': id,
-      }),
-      _ => loadResultValues(gateway, id),
+      _ => throw StateError('Unknown review.'),
     };
     if (result is AppSuccess<List<HmsRecord>>) {
       if (result.data.isEmpty) {
         return AppFailure(switch (widget.action.command) {
           'sign_order' => 'Add an item to this draft before signing.',
-          'issue_invoice' => 'Add charges to this draft before issuing.',
           _ => 'No component values available for review.',
         });
       }
@@ -343,6 +599,7 @@ class _WorkflowFormState extends State<WorkflowForm> {
   Widget build(BuildContext context) => PopScope(
     canPop: !saving && !restoringDraft && draft?.writeFailed != true,
     child: AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       title: Text(widget.action.label),
       content: SizedBox(
         width: 560,
@@ -367,11 +624,13 @@ class _WorkflowFormState extends State<WorkflowForm> {
                     padding: const EdgeInsets.only(bottom: 16),
                     child: Text(
                       widget.action.command == 'save_room'
-                          ? 'Bed capacity is saved in this browser.'
-                          : 'Department type is saved in this browser.',
+                          ? 'Bed capacity limits how many beds can be added to this room.'
+                          : 'Department type determines which staff and services can use the department.',
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
+                if (widget.record?.text('setting_source').isNotEmpty == true)
+                  Text(settingNotice(widget.record!)),
                 if (draft != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -380,11 +639,74 @@ class _WorkflowFormState extends State<WorkflowForm> {
                       style: const TextStyle(fontSize: 12),
                     ),
                   ),
+                if (checkingPatient) const Text('Checking patient…'),
+                if (patientUnavailable)
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      _loadPatient(checkingVisit!);
+                    }),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Patient unavailable. Retry lookup'),
+                  ),
                 if (patientContext != null) PatientBanner(patientContext!),
+                if (widget.action.confirm && !updatedReview)
+                  if (careConfirmation(command) case final String message)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        message,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                if (widget.record case final HmsRecord row)
+                  BillingSummary(
+                    command,
+                    row,
+                    kind: values['kind']?.toString(),
+                    service: selectedFee,
+                    invoice: pinnedKey == 'invoice_id'
+                        ? widget.pinned?.$2
+                        : null,
+                  ),
+                if ((command == 'discharge' || command == 'release_bed') &&
+                    !widget.preview &&
+                    widget.record != null)
+                  BedCheckout(
+                    widget.controller.gateway,
+                    command == 'discharge'
+                        ? widget.record!.id
+                        : widget.record!.text('encounter_id'),
+                  ),
+                if (pinnedKey == 'bed_id' && patientContext == null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Text(
+                      selectedBed!.label,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                if ((widget.record ?? patientContext)
+                    case final HmsRecord contextRow)
+                  CareSummary(command, contextRow, bed: selectedBed),
+                if (command == 'complete_visit' &&
+                    values['disposition'] == 'follow_up')
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Reception will receive the request. You can also book the return immediately after saving.',
+                    ),
+                  ),
+                if (command == 'check_in')
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Confirm arrival for this booking and join today’s queue.',
+                    ),
+                  ),
                 if (widget.action.command == 'correct_medication_outcome' &&
                     widget.record != null)
                   Text(
-                    "${widget.record!.text('medication_name')} / ${widget.record!.text('status')} / ${widget.record!.text('dose')}\nScheduled (Karachi): ${initialFieldText(const FormFieldSpec('scheduled_at', 'Scheduled', kind: 'datetime'), widget.record!.values['scheduled_at'])}",
+                    "${widget.record!.text('medication_name')} / ${staffValue('status', widget.record!.text('status'))} / ${widget.record!.text('dose')}\nScheduled (Karachi): ${initialFieldText(const FormFieldSpec('scheduled_at', 'Scheduled', kind: 'datetime'), widget.record!.values['scheduled_at'])}",
                   ),
                 if (isDose && widget.record != null)
                   Padding(
@@ -402,8 +724,9 @@ class _WorkflowFormState extends State<WorkflowForm> {
                         : 'Choose a visit to open its draft.',
                   ),
                 if (widget.record != null &&
+                    !orderAction &&
                     patientContext == null &&
-                    widget.record!.label != widget.record!.id)
+                    widget.record!.label != 'Name unavailable')
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: Text(
@@ -425,6 +748,15 @@ class _WorkflowFormState extends State<WorkflowForm> {
                           humanLabel(widget.record!.text('note_type')),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
+                        if (command == 'accept_handover') ...[
+                          Text(
+                            'Outgoing nurse   ${handoverName(widget.record!, 'author_name', 'Name unavailable')}',
+                          ),
+                          Text(
+                            'Receiving nurse   ${handoverName(widget.record!, 'recipient_name', 'You')}',
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         Text(widget.record!.text('content')),
                         if (widget.record!.values['diagnosis_data'] is List)
                           for (final dx
@@ -435,11 +767,25 @@ class _WorkflowFormState extends State<WorkflowForm> {
                       ],
                     ),
                   ),
+                if (updatedReview)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      command == 'issue_invoice'
+                          ? 'The draft changed. Check every updated line and the total before issuing.'
+                          : 'The draft changed. Check every updated value and flag before confirming again.',
+                      style: const TextStyle(
+                        color: Color(0xffac2038),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 if (resultValues != null)
                   FutureBuilder<AppResult<List<HmsRecord>>>(
                     future: resultValues,
                     builder: (context, snapshot) {
-                      if (!snapshot.hasData) {
+                      if (snapshot.connectionState != ConnectionState.done ||
+                          !snapshot.hasData) {
                         return const Padding(
                           padding: EdgeInsets.all(16),
                           child: LinearProgressIndicator(),
@@ -480,7 +826,7 @@ class _WorkflowFormState extends State<WorkflowForm> {
                           children: [
                             Text(
                               invoice
-                                  ? widget.record!.text('invoice_number')
+                                  ? reviewedInvoice!.text('invoice_number')
                                   : humanLabel(
                                       widget.record!.text('order_type'),
                                     ),
@@ -496,6 +842,17 @@ class _WorkflowFormState extends State<WorkflowForm> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
+                                      if (!invoice &&
+                                          row
+                                              .text('previous_item_id')
+                                              .isNotEmpty) ...[
+                                        Text(
+                                          "Previous time   ${localTime(row.text('previous_time'))}",
+                                        ),
+                                        Text(
+                                          "Replacement time   ${localTime(row.text('scheduled_at'))}",
+                                        ),
+                                      ],
                                       for (final key
                                           in invoice
                                               ? [
@@ -505,6 +862,9 @@ class _WorkflowFormState extends State<WorkflowForm> {
                                                   'tax',
                                                   'discount',
                                                   'line_total',
+                                                  'charge_date',
+                                                  'tariff_version',
+                                                  'priced_at',
                                                 ]
                                               : [
                                                   'service_name',
@@ -515,14 +875,17 @@ class _WorkflowFormState extends State<WorkflowForm> {
                                                   'duration',
                                                   'quantity',
                                                   'instructions',
-                                                  'scheduled_at',
+                                                  if (row
+                                                      .text('previous_item_id')
+                                                      .isEmpty)
+                                                    'scheduled_at',
                                                   'starts_at',
                                                   'ends_at',
                                                   'interval_minutes',
                                                 ])
                                         if (row.text(key).isNotEmpty)
                                           Text(
-                                            "${humanLabel(key)}   ${key.endsWith('_at') ? initialFieldText(FormFieldSpec(key, key, kind: 'datetime'), row.values[key]) : row.text(key)}",
+                                            "${careFieldLabel(key)}   ${careValue(key, row.text(key))}",
                                           ),
                                     ],
                                   ),
@@ -530,50 +893,17 @@ class _WorkflowFormState extends State<WorkflowForm> {
                               ),
                             if (invoice)
                               Text(
-                                "Total PKR ${rows.fold<num>(0, (sum, row) => sum + (num.tryParse(row.text('line_total')) ?? 0)).toStringAsFixed(2)}",
+                                "Total ${pkr(reviewedInvoice!.text('total'))}",
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 17,
+                                ),
                               ),
                           ],
                         );
                       }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${widget.record!.text('mr_number')} /  ${widget.record!.text('test_name')} /  Version ${widget.record!.text('version_number')}',
-                          ),
-                          for (final value
-                              in (data as AppSuccess<List<HmsRecord>>).data)
-                            Card(
-                              child: ListTile(
-                                title: Text(
-                                  '${value.text('component_name')}: ${value.text('value')} ${value.text('unit')}',
-                                ),
-                                subtitle: Text(
-                                  '${value.text('reference_range').isEmpty ? 'No approved range' : value.text('reference_range')}${value.text('override_reason').isEmpty ? '' : '\nFlag override: ${value.text('override_reason')} (automatic: ${value.text('automatic_flag')})'}',
-                                ),
-                                trailing: Text(
-                                  value.text('flag'),
-                                  style: TextStyle(
-                                    color:
-                                        value
-                                            .text('flag')
-                                            .startsWith('critical')
-                                        ? Colors.red
-                                        : Colors.black,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      );
+                      return LabValues(reviewReport!);
                     },
-                  ),
-                if (widget.action.confirm)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      'Review this record before confirming. This changes its workflow state.',
-                    ),
                   ),
                 if (widget.preview)
                   const Padding(
@@ -583,7 +913,8 @@ class _WorkflowFormState extends State<WorkflowForm> {
                     ),
                   ),
                 for (final field in widget.action.fields)
-                  if ((!needsEncounter || field.key == scopeKey) &&
+                  if (pinnedKey != field.key &&
+                      (!needsEncounter || field.key == scopeKey) &&
                       _visible(field.key) &&
                       (!isDose ||
                           field.key != 'dose' ||
@@ -602,6 +933,16 @@ class _WorkflowFormState extends State<WorkflowForm> {
                         ),
                       ),
                     ),
+                if (command == 'create_invoice' &&
+                    values['encounter_id'] != null &&
+                    !widget.preview)
+                  VisitBillingPreview(
+                    widget.controller.gateway,
+                    values['encounter_id'] as String,
+                    key: ValueKey(values['encounter_id']),
+                    onReady: (drafts) =>
+                        setState(() => existingDrafts = drafts),
+                  ),
               ],
             ),
           ),
@@ -661,6 +1002,8 @@ class _WorkflowFormState extends State<WorkflowForm> {
               saving ||
                   restoringDraft ||
                   widget.preview ||
+                  waitingForDraft ||
+                  identityBlocked ||
                   !reviewReady ||
                   needsEncounter
               ? null
@@ -668,6 +1011,25 @@ class _WorkflowFormState extends State<WorkflowForm> {
           child: Text(
             saving
                 ? 'Saving...'
+                : command == 'create_invoice' &&
+                      existingDrafts?.isNotEmpty == true
+                ? 'Resume draft'
+                : command == 'issue_invoice' && updatedReview
+                ? 'Issue updated invoice'
+                : command == 'check_in'
+                ? 'Check in'
+                : command == 'reconcile_dose'
+                ? 'Verify record'
+                : command == 'reply_consult'
+                ? 'Sign reply'
+                : command == 'verify_result'
+                ? updatedReview
+                      ? 'Confirm updated values'
+                      : reviewReport == null
+                      ? 'Verify report'
+                      : 'Verify version ${reviewReport!.text('version_number')}'
+                : command == 'accept_handover'
+                ? 'Accept care'
                 : widget.action.confirm
                 ? 'Confirm'
                 : 'Save',
@@ -677,6 +1039,26 @@ class _WorkflowFormState extends State<WorkflowForm> {
     ),
   );
   bool _visible(String key) {
+    if (command == 'review_result' &&
+        const {'followup_owner_id', 'due_at'}.contains(key)) {
+      return needsResultOwner;
+    }
+    if (key == 'documentation_reason') return widget.documentationException;
+    if (key == 'requested_for') {
+      return command == 'resolve_follow_up'
+          ? values['status'] == 'deferred'
+          : values['disposition'] == 'follow_up';
+    }
+    if (key == 'placement_reason') return placementMismatch;
+    if (key == 'due_at' && command == 'sign_note') {
+      return widget.record?.text('note_type') == 'consult_request' &&
+          widget.record!.text('previous_note_id').isEmpty;
+    }
+    if (command == 'reconcile_dose' &&
+        ['dose', 'administered_at'].contains(key)) {
+      return values['outcome'] == 'given';
+    }
+    if (command == 'complete_task' && key == 'reason') return earlyTask;
     if (widget.action.command == 'save_note' && key == 'recipient_id') {
       return requestingRecipient;
     }
@@ -692,14 +1074,24 @@ class _WorkflowFormState extends State<WorkflowForm> {
       return (values['roles'] as List).contains('doctor');
     }
     if (!isOrderItem || key == 'order_id') return true;
-    if (['instructions', 'quantity'].contains(key)) return true;
-    if (key == 'service_id') return orderType == 'lab';
+    if (key == 'quantity') return orderType != 'procedure';
+    if (key == 'instructions') return true;
+    if (key == 'service_id') {
+      return const ['lab', 'procedure'].contains(orderType);
+    }
     if (key == 'scheduled_at') return orderType == 'nursing_task';
     return orderType == 'medication';
   }
 
   bool _required(FormFieldSpec f) {
+    if (needsResultOwner &&
+        const {'followup_owner_id', 'due_at'}.contains(f.key)) {
+      return true;
+    }
     if (f.required) return true;
+    if (f.key == 'documentation_reason') return widget.documentationException;
+    if (f.key == 'placement_reason') return placementMismatch;
+    if (f.key == 'reason' && earlyTask) return true;
     if (f.key == 'recipient_id' && requestingRecipient) return true;
     if (widget.action.command == 'create-staff' &&
         (values['roles'] as List).contains('doctor') &&
@@ -717,7 +1109,7 @@ class _WorkflowFormState extends State<WorkflowForm> {
             'route',
             'frequency',
           ].contains(f.key),
-          'lab' => f.key == 'service_id',
+          'lab' || 'procedure' => f.key == 'service_id',
           'nursing_task' => f.key == 'instructions',
           _ => false,
         };
@@ -727,6 +1119,12 @@ class _WorkflowFormState extends State<WorkflowForm> {
     final command = widget.action.command;
     final row = widget.record;
     return switch (key) {
+      'followup_owner_id' when needsResultOwner => {
+        'encounter_id': row!.text('encounter_id'),
+      },
+      'order_item_id' when command == 'link_repeat_order' => {
+        'review_id': row!.id,
+      },
       'invoice_id' when command == 'allocate_payment' => {
         'patient_id': row!.text('patient_id'),
         'status': 'issued',
@@ -748,18 +1146,29 @@ class _WorkflowFormState extends State<WorkflowForm> {
       'result_id' => {'status': 'draft', 'entered_by': ?widget.draftOwner},
       'doctor_id' => {
         'availability_status': 'available',
-        'department_id': ?values['department_id'],
+        'department_id':
+            ?(values['department_id'] ??
+            (row?.values['unassigned_emergency'] == true
+                ? row?.values['department_id']
+                : null)),
+      },
+      'service_id' when consultation => {
+        'encounter_id': row!.text('encounter_id'),
       },
       'service_id' => {
         'status': 'active',
-        'type': isOrderItem ? 'lab' : 'consultation',
-        if (booking || consultation) 'department_id': serviceDepartment,
+        'type': isOrderItem ? orderType : 'consultation',
+        if (booking ||
+            consultation ||
+            (isOrderItem && orderType == 'procedure'))
+          'department_id': serviceDepartment,
       },
       // The encounter board gives open and admitted visits rank zero.
       'encounter_id' when widget.schema == 'clinical' => {'queue_rank': 0},
       'encounter_id' when command == 'allocate_bed' => {
         'type': 'ipd',
         'status': 'admitted',
+        if (pinnedKey == 'bed_id') 'department_id': selectedDepartment,
       },
       _ => const {},
     };
@@ -795,6 +1204,51 @@ class _WorkflowFormState extends State<WorkflowForm> {
       }
     }
     return null;
+  }
+
+  Future<void> _pickDate(FormFieldSpec field) async {
+    // The editable wall time is always Karachi time, even on a device abroad.
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5));
+    final today = DateTime(now.year, now.month, now.day);
+    final input = controllers[field.key]!;
+    final parsed = DateTime.tryParse(
+      input.text.trim().replaceFirst('+05:00', ''),
+    );
+    final first = field.key == 'requested_for' ? today : DateTime(1800);
+    final last = field.key == 'date_of_birth' ? today : DateTime(2200, 12, 31);
+    final inRange =
+        parsed != null &&
+        !parsed.isBefore(first) &&
+        !DateUtils.dateOnly(parsed).isAfter(last);
+    final day = await showDatePicker(
+      context: context,
+      helpText: field.label,
+      initialDate: inRange ? parsed : today,
+      firstDate: first,
+      lastDate: last,
+      currentDate: today,
+    );
+    if (day == null || !mounted) return;
+    var result = day.toIso8601String().substring(0, 10);
+    if (field.kind == 'datetime') {
+      final time = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.fromDateTime(parsed ?? now),
+        helpText: 'Time in Karachi',
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        ),
+      );
+      if (time == null || !mounted) return;
+      result +=
+          " ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}";
+    }
+    setState(() {
+      rejectedEdits.remove(field.key);
+      input.text = result;
+    });
+    _draftChanged();
   }
 
   Widget _field(FormFieldSpec f) {
@@ -929,6 +1383,10 @@ class _WorkflowFormState extends State<WorkflowForm> {
       );
     }
     if (f.source != null) {
+      final pickerLabel =
+          f.key == 'service_id' && isOrderItem && orderType == 'procedure'
+          ? 'Procedure'
+          : f.label;
       final hint = _pickerHint(f.key);
       final fixedMembership = membership && widget.record != null;
       return FormField<String>(
@@ -937,20 +1395,22 @@ class _WorkflowFormState extends State<WorkflowForm> {
         autovalidateMode: AutovalidateMode.onUserInteraction,
         validator: (_) =>
             _required(f) && (values[f.key]?.toString().trim().isEmpty ?? true)
-            ? 'Choose ${f.label.toLowerCase()}'
+            ? 'Choose ${pickerLabel.toLowerCase()}'
             : null,
         builder: (state) => InputDecorator(
           decoration: InputDecoration(
-            labelText: '${f.label}${_required(f) ? ' *' : ''}',
+            labelText: '$pickerLabel${_required(f) ? ' *' : ''}',
             errorText: state.errorText,
           ),
           child: Row(
             children: [
               Expanded(
                 child: Text(
-                  labels[f.key]?.isNotEmpty == true
+                  checkingPatient && f.key == scopeKey
+                      ? 'Checking patient…'
+                      : labels[f.key]?.isNotEmpty == true
                       ? labels[f.key]!
-                      : hint ?? 'Select ${f.label.toLowerCase()}',
+                      : hint ?? 'Select ${pickerLabel.toLowerCase()}',
                 ),
               ),
               if (!_required(f) && values[f.key] != null)
@@ -969,11 +1429,14 @@ class _WorkflowFormState extends State<WorkflowForm> {
                 ),
               if (!fixedMembership)
                 IconButton(
-                  tooltip: 'Choose ${f.label}',
+                  tooltip: 'Choose $pickerLabel',
                   onPressed:
                       saving ||
                           widget.preview ||
                           hint != null ||
+                          (f.key == 'service_id' &&
+                              orderType == 'procedure' &&
+                              (identityBlocked || serviceDepartment == null)) ||
                           (f.key == 'head_nurse_id' &&
                               values['department_id'] == null) ||
                           (f.key == 'bed_id' &&
@@ -1020,7 +1483,7 @@ class _WorkflowFormState extends State<WorkflowForm> {
                                   : null,
                               filters: _filters(f.key),
                               gateway: widget.controller.gateway,
-                              title: f.label,
+                              title: pickerLabel,
                             ),
                           );
                           if (selected != null && mounted) {
@@ -1037,6 +1500,12 @@ class _WorkflowFormState extends State<WorkflowForm> {
                                 values['nurse_id'] = null;
                                 labels.remove('nurse_id');
                               }
+                              if (f.key == 'bed_id') {
+                                if (selectedBed?.id != selected.id) {
+                                  controllers['placement_reason']?.clear();
+                                }
+                                selectedBed = selected;
+                              }
                               if (f.key == 'encounter_id' ||
                                   f.key == 'doctor_id') {
                                 selectedDepartment =
@@ -1044,8 +1513,11 @@ class _WorkflowFormState extends State<WorkflowForm> {
                                 final dependent = f.key == 'encounter_id'
                                     ? 'bed_id'
                                     : 'service_id';
-                                if (values.containsKey(dependent) &&
+                                if (pinnedKey != dependent &&
+                                    values.containsKey(dependent) &&
                                     values[f.key] != selected.id) {
+                                  if (dependent == 'bed_id') selectedBed = null;
+                                  controllers['placement_reason']?.clear();
                                   values[dependent] = null;
                                   labels.remove(dependent);
                                 }
@@ -1067,6 +1539,14 @@ class _WorkflowFormState extends State<WorkflowForm> {
                                   }
                                 }
                               }
+                              if (f.key == 'encounter_id' &&
+                                  command == 'create_invoice' &&
+                                  selected.id != values[f.key]) {
+                                existingDrafts = null;
+                              }
+                              if (f.key == 'service_id' && consultation) {
+                                selectedFee = selected;
+                              }
                               if (f.key == 'invoice_id') {
                                 invoiceDue = selected.values['due'];
                               }
@@ -1080,7 +1560,10 @@ class _WorkflowFormState extends State<WorkflowForm> {
                                 controllers['value']?.clear();
                               }
                               values[f.key] = selected.id;
-                              labels[f.key] = selectionLabel(selected);
+                              labels[f.key] = selectionLabel(
+                                selected,
+                                source: f.source,
+                              );
                               state.didChange(selected.id);
                               _draftChanged();
                             });
@@ -1114,7 +1597,14 @@ class _WorkflowFormState extends State<WorkflowForm> {
           if (!f.required)
             const DropdownMenuItem(value: null, child: Text('Not recorded')),
           for (final option in f.options)
-            DropdownMenuItem(value: option, child: Text(humanLabel(option))),
+            DropdownMenuItem(
+              value: option,
+              child: Text(
+                f.key == 'allergy_status'
+                    ? staffValue(f.key, option)
+                    : humanLabel(option),
+              ),
+            ),
         ],
         onChanged: saving || restoringDraft
             ? null
@@ -1129,6 +1619,14 @@ class _WorkflowFormState extends State<WorkflowForm> {
                   if (f.key == 'note_type' && values[f.key] != v) {
                     values['recipient_id'] = null;
                     labels.remove('recipient_id');
+                  }
+                  if (command == 'review_result' &&
+                      f.key == 'action' &&
+                      values[f.key] != v) {
+                    values['followup_owner_id'] = null;
+                    labels.remove('followup_owner_id');
+                    controllers['due_at']?.clear();
+                    rejectedEdits.remove('due_at');
                   }
                   values[f.key] = v;
                   if (f.key == 'type' &&
@@ -1203,6 +1701,12 @@ class _WorkflowFormState extends State<WorkflowForm> {
                 onPressed: () => setState(() => rejectedEdits.remove(f.key)),
                 icon: const Icon(Icons.undo),
               )
+            : f.kind == 'date' || f.kind == 'datetime'
+            ? IconButton(
+                tooltip: 'Choose ${f.label}',
+                onPressed: saving || restoringDraft ? null : () => _pickDate(f),
+                icon: const Icon(Icons.calendar_month_outlined),
+              )
             : null,
         helperText:
             f.hint ??
@@ -1249,7 +1753,14 @@ class _WorkflowFormState extends State<WorkflowForm> {
   }
 
   Future<void> _save() async {
-    if (saving || restoringDraft || !reviewReady || needsEncounter) return;
+    if (saving ||
+        restoringDraft ||
+        waitingForDraft ||
+        identityBlocked ||
+        !reviewReady ||
+        needsEncounter) {
+      return;
+    }
     final invalid = form.currentState!.validateGranularly();
     if (invalid.isNotEmpty) {
       setState(() => error = null);
@@ -1263,6 +1774,34 @@ class _WorkflowFormState extends State<WorkflowForm> {
     final payload = <String, dynamic>{
       'request_id': requestId,
       if (widget.record != null) 'id': widget.record!.id,
+      if (command == 'assign_nurse')
+        'expected_nurse_id': widget.record!.values['nurse_id'],
+      if (command == 'collect_specimen')
+        'expected_rejected_specimen_id':
+            widget.record!.values['rejected_specimen_id'],
+      if (command == 'issue_invoice') ...{
+        'draft_revision': reviewedInvoice!.values['draft_revision'],
+        'reviewed_total': reviewedInvoice!.text('total'),
+      },
+      if (command == 'add_charge') ...{
+        'expected_price': widget.record!.text('unit_price'),
+        'tariff_version': widget.record!.values['tariff_version'],
+      },
+      if (consultation && selectedFee != null) ...{
+        'expected_price': selectedFee!.text('price'),
+        'tariff_version': selectedFee!.values['tariff_version'],
+      },
+      if (command == 'request_correction') ...{
+        'invoice_id': widget.record!.text('invoice_id'),
+        'payment_id': widget.record!.text('payment_id'),
+      },
+      if (command == 'verify_result')
+        'review_revision': int.parse(reviewReport!.text('review_revision')),
+      if (widget.record?.values.containsKey('revision') == true)
+        'revision': widget.record!.values['revision'],
+      if (command == 'reassign' &&
+          widget.record?.values['unassigned_emergency'] == true)
+        'assignment_only': true,
       if (widget.action.edge && widget.record != null)
         'staff_id': widget.record!.id,
       ...values,
@@ -1270,10 +1809,10 @@ class _WorkflowFormState extends State<WorkflowForm> {
         'recipient_id': null,
       // The service on an existing billable nursing task is read-only.
       // Never take a hidden service from a recovered draft for another type.
-      if (isOrderItem && orderType != 'lab')
+      if (isOrderItem && !const ['lab', 'procedure'].contains(orderType))
         'service_id': widget.record?.values['service_id'],
-      if (widget.action.command == 'book_appointment' &&
-          !values.containsKey('doctor_id'))
+      if (isOrderItem && orderType == 'procedure') 'quantity': 1,
+      if (booking && !values.containsKey('doctor_id'))
         'doctor_id': widget.draftOwner,
       if (values.containsKey('use_current_definition'))
         'use_current_definition': values['use_current_definition'] == 'yes',
@@ -1281,6 +1820,12 @@ class _WorkflowFormState extends State<WorkflowForm> {
     for (final field in widget.action.fields) {
       if (!controllers.containsKey(field.key) || !_visible(field.key)) continue;
       final value = controllers[field.key]!.text;
+      if (command == 'edit_order_item' &&
+          field.key == 'scheduled_at' &&
+          value == initialFieldText(field, widget.record?.values[field.key])) {
+        // Preserve the exact timestamp, including any fractional seconds.
+        continue;
+      }
       payload[field.key] = normalizeField(field, value);
     }
     final issue = workflowError(
@@ -1298,6 +1843,7 @@ class _WorkflowFormState extends State<WorkflowForm> {
       saving = true;
       error = null;
     });
+    if (orderAction && !await _reviewIdentity(payload)) return;
     final setupError = await checkSetup(
       widget.controller.gateway,
       widget.action.command,
@@ -1359,12 +1905,41 @@ class _WorkflowFormState extends State<WorkflowForm> {
             ),
           );
         }
+        if (result is CommandSaved) widget.onSaved?.call(result, payload);
         await draft?.clear();
         if (mounted) Navigator.pop(context, true);
       case AppFailure<void>(:final message):
         setState(() {
+          if (orderAction && message.contains('Patient details changed')) {
+            _loadPatient(checkingVisit ?? patientContext!.id);
+          }
+          final staleReview =
+              (command == 'verify_result' &&
+                  message.contains('result changed')) ||
+              (command == 'issue_invoice' && message.contains('draft changed'));
+          if (staleReview) {
+            requestId = _uuid();
+            updatedReview = true;
+            resultValues = _loadReview();
+          }
+          if (needsResultOwner && message.contains('eligible doctor')) {
+            values['followup_owner_id'] = null;
+            labels.remove('followup_owner_id');
+          }
+          if (['allocate_bed', 'transfer_bed'].contains(command) &&
+              (message.contains('bed was just taken') ||
+                  message.contains('bed is unavailable') ||
+                  message.contains('available bed in'))) {
+            // Let reception retry without losing the admission or committing another claim.
+            replaceBed = true;
+            values['bed_id'] = null;
+            labels.remove('bed_id');
+            selectedBed = null;
+            controllers['placement_reason']?.clear();
+            requestId = _uuid();
+          }
           saving = false;
-          error = message;
+          error = staleReview ? null : message;
         });
     }
   }
@@ -1393,14 +1968,108 @@ String _uuid() {
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
-String selectionLabel(HmsRecord row) {
+String handoverName(HmsRecord row, String field, String fallback) {
+  final name = row.text(field).trim();
+  return name.isEmpty || containsInternalKey(name) ? fallback : name;
+}
+
+const _patientPickers = {
+  'patient.patients',
+  'patient.encounter_board',
+  'patient.awaiting_bed',
+};
+
+String _pickerTitle(String? source, HmsRecord row) =>
+    _patientPickers.contains(source) ? row.patientName : row.label;
+
+String selectionLabel(HmsRecord row, {String? source}) {
+  if (_patientPickers.contains(source)) {
+    return row.hasPatientIdentity
+        ? '${row.patientName} / ${row.mrNumber}'
+        : 'Name unavailable';
+  }
+  if (row.label == 'Name unavailable') return row.label;
   if (row.text('location').isNotEmpty) {
     return '${row.label} / ${row.text('location')}';
   }
-  final mr = row.text('mr_number');
+  final mr = row.mrNumber;
   return mr.isEmpty || row.label.contains(mr)
       ? row.label
       : '${row.label} / $mr';
+}
+
+String pickerSummary(String source, HmsRecord row) {
+  final person = source == 'patient.patients';
+  final visit = source == 'patient.encounter_board';
+  final admission = source == 'patient.awaiting_bed';
+  final title = _pickerTitle(source, row);
+  final fields = person
+      ? ['mr_number', 'gender', 'date_of_birth']
+      : visit
+      ? ['mr_number', 'department_name', 'type', 'status']
+      : admission
+      ? [
+          'mr_number',
+          'department_name',
+          'expected_ward_type',
+          'admission_urgency',
+        ]
+      : [
+          'location',
+          'capacity_label',
+          'code',
+          'full_name',
+          'mr_number',
+          'specialization',
+          'barcode',
+          'order_type',
+          'type',
+          if (!setupSource(source)) 'status',
+          'department_name',
+          'expected_ward_type',
+          'admission_urgency',
+          'category',
+        ];
+  final parts = <String>[];
+  void add(String value) {
+    if (value.isNotEmpty &&
+        !containsInternalKey(value) &&
+        !title.contains(value) &&
+        !parts.contains(value)) {
+      parts.add(value);
+    }
+  }
+
+  for (final key in fields) {
+    add(careValue(key, row.text(key)));
+  }
+  if (admission) {
+    final approval = row.text('approved_at');
+    final start = row.text('started_at');
+    if (DateTime.tryParse(approval) != null) {
+      add('Approved ${localTime(approval)} Karachi');
+    } else if (DateTime.tryParse(start) != null) {
+      add('Visit ${localTime(start)} Karachi');
+    }
+  } else if (!person) {
+    if (row.text('type') != 'ipd' &&
+        row.text('token_number').isNotEmpty &&
+        !title.contains('Token ')) {
+      add("Token ${row.text('token_number')}");
+    }
+    for (final key in ['started_at', 'scheduled_at']) {
+      final time = row.text(key);
+      if (DateTime.tryParse(time) != null) {
+        add(
+          "${key == 'started_at' ? 'Visit' : 'Scheduled'} ${localTime(time)} Karachi",
+        );
+      }
+    }
+    if (row.text('price').isNotEmpty) add(pkr(row.text('price')));
+    add(row.text('pricing'));
+    if (row.text('due').isNotEmpty) add("Due ${pkr(row.text('due'))}");
+  }
+  return parts.join(' / ');
 }
 
 class _RecordPicker extends StatefulWidget {
@@ -1512,7 +2181,11 @@ class _RecordPickerState extends State<_RecordPicker> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Choose ${widget.title.toLowerCase()}'),
+    insetPadding: const EdgeInsets.all(12),
+    contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+    title: MediaQuery.viewInsetsOf(context).bottom > 0
+        ? null
+        : Text('Choose ${widget.title.toLowerCase()}'),
     content: SizedBox(
       width: 500,
       height: setupSource(widget.source)
@@ -1522,10 +2195,12 @@ class _RecordPickerState extends State<_RecordPicker> {
         children: [
           TextField(
             maxLength: 250,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               counterText: '',
               labelText: 'Search all records',
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: MediaQuery.textScalerOf(context).scale(16) > 18
+                  ? null
+                  : const Icon(Icons.search),
             ),
             onChanged: (v) {
               search = v;
@@ -1548,31 +2223,17 @@ class _RecordPickerState extends State<_RecordPicker> {
               children: [
                 for (final record in records)
                   ListTile(
-                    title: Text(record.label),
-                    subtitle: Text(
-                      [
-                        for (final key in [
-                          'location',
-                          'capacity_label',
-                          'code',
-                          'full_name',
-                          'mr_number',
-                          'specialization',
-                          'barcode',
-                          'order_type',
-                          'type',
-                          if (!setupSource(widget.source)) 'status',
-                          'token_number',
-                          'scheduled_at',
-                          if (!setupSource(widget.source)) 'created_at',
-                        ])
-                          if (!record.label.contains(record.text(key)))
-                            record.text(key),
-                        if (record.text('due').isNotEmpty)
-                          "Due PKR ${record.text('due')}",
-                      ].where((v) => v.isNotEmpty).join(' / '),
-                    ),
-                    onTap: () => Navigator.pop(context, record),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    title: Text(_pickerTitle(widget.source, record)),
+                    subtitle: Text(pickerSummary(widget.source, record)),
+                    onTap:
+                        record.label == 'Name unavailable' ||
+                            ((_patientPickers.contains(widget.source) ||
+                                    widget.source ==
+                                        'clinical.draft_order_choices') &&
+                                !record.hasPatientIdentity)
+                        ? null
+                        : () => Navigator.pop(context, record),
                   ),
                 if (!loading && records.isEmpty)
                   ListTile(

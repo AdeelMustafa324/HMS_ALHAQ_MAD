@@ -377,6 +377,18 @@ String? workflowError(
   DateTime? now,
 }) {
   switch (command) {
+    case 'review_result':
+    case 'assign_result_work':
+      if (command == 'assign_result_work' ||
+          const {'follow_up', 'repeat_test'}.contains(data['action'])) {
+        if ((data['followup_owner_id']?.toString() ?? '').isEmpty) {
+          return 'Choose an eligible doctor for this visit.';
+        }
+        final due = DateTime.tryParse(data['due_at']?.toString() ?? '');
+        if (due == null || !due.isAfter(now ?? DateTime.now())) {
+          return 'Choose a future due time for this request.';
+        }
+      }
     case 'save_department':
       final inferred = inferDepartmentType(data['name'], data['code']);
       if (inferred != 'clinical' && data['department_type'] != inferred) {
@@ -397,6 +409,8 @@ String? workflowError(
       if (systolic != null && diastolic != null && systolic <= diastolic) {
         return 'Systolic pressure must be higher than diastolic pressure.';
       }
+    case 'book_follow_up':
+    case 'reschedule_appointment':
     case 'book_appointment':
       final start = DateTime.parse(data['scheduled_at']);
       if (!DateTime.parse(data['end_at']).isAfter(start)) {
@@ -429,6 +443,15 @@ String? workflowError(
           return 'Check the order of critical low, lower, upper and critical high limits.';
         }
         previous = limit;
+      }
+    case 'request_correction':
+      final remaining = _paisa(record?['amount']);
+      final requested = _paisa(data['amount']);
+      if (requested == null ||
+          requested <= 0 ||
+          remaining == null ||
+          requested > remaining) {
+        return 'Choose a positive amount within the remaining applied payment.';
       }
     case 'allocate_payment':
       final amount = _paisa(data['amount'])!;

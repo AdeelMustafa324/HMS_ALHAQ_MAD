@@ -4,11 +4,12 @@ import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
 import {logins} from './practice_data.mjs';
 
-const base='http://127.0.0.1:5238';
+const ephemeral=process.argv.includes('--ephemeral');
+const base=ephemeral?'http://127.0.0.1:5244':'http://127.0.0.1:5238';
 const pages=JSON.parse(await readFile('build/workspaces.json','utf8'));
 const roles={admin:'Administrator',receptionist:'Receptionist',doctor:'Doctor',nurse:'Nurse',
-  head_nurse:'Head Nurse',lab:'Laboratory',billing:'Billing',relief:'Relief nurse',verifier:'Laboratory verifier'};
-let checked=0;
+  head_nurse:'Head Nurse',lab:'Laboratory',billing:'Billing','hamza.rauf':'Second billing staff',relief:'Relief nurse',verifier:'Laboratory verifier'};
+let checked=0,empty=0;
 for(const role of Object.keys(pages)){
   const login=await fetch(base+'/auth/v1/token',{method:'POST',body:JSON.stringify({email:role+'@hms.local',password:'local-practice'})}).then(r=>r.json());
   const headers={Authorization:'Bearer '+login.access_token};
@@ -19,9 +20,21 @@ for(const role of Object.keys(pages)){
     const r=await fetch(base+'/rest/v1/'+table+'?limit=50'+filters,{headers:{...headers,'Accept-Profile':schema}});
     assert.equal(r.status,200,title);
     const data=await r.json();
-    assert(data.length>0,role+' / '+title+' is empty');
+    // Earlier persisted copies have no seeded follow-ups or corrections. The disposable
+    // test must exercise populated rows on every page, including the new worklists.
+    if(!ephemeral && ['consult_board','dose_review_board','follow_up_board','awaiting_bed','result_worklist','procedure_board','approval_board','allocation_board','bed_reconciliation'].includes(table) && !data.length)empty++;
+    else assert(data.length>0,role+' / '+title+' is empty');
+    if(ephemeral){
+      const search=await fetch(base+'/rest/v1/rpc/search_records',{method:'POST',
+        headers:{...headers,'Content-Profile':'security','Content-Type':'application/json'},
+        body:JSON.stringify({p_schema:schema,p_table:table,p_search:'Fictional',p_offset:0,p_filters:{}})});
+      assert.equal(search.status,200,role+' / '+title+' search: '+(search.ok?'':await search.text()));
+    }
     if(table==='document_board'){
-      const sign=await fetch(base+'/storage/v1/object/sign/patient-documents/'+data[0].file_path,
+      assert(!('file_path' in data[0]) && data[0].report_title && data[0].uploader_name);
+      const [document]=await fetch(base+'/rest/v1/patient_documents?id=eq.'+data[0].id,
+        {headers:{...headers,'Accept-Profile':'common'}}).then(r=>r.json());
+      const sign=await fetch(base+'/storage/v1/object/sign/patient-documents/'+document.file_path,
         {method:'POST',headers,body:'{"expiresIn":60}'});
       assert(sign.ok);
       const file=await fetch(base+'/storage/v1'+(await sign.json()).signedURL);
@@ -32,7 +45,8 @@ for(const role of Object.keys(pages)){
   }
   await fetch(base+'/auth/v1/logout',{method:'POST',headers});
 }
-console.log('PASS',checked,'populated role pages, including signed report downloads');
+console.log('PASS',checked-empty,'populated role pages, including signed report downloads');
+if(empty)console.log('PASS',empty,'empty optional worklists on existing practice copy');
 const browser=await chromium.launch({channel:'chrome',headless:true});
 try{
   for(const role of logins){

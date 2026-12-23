@@ -5,11 +5,36 @@ import '../supabase_client.dart';
 import '../supabase_config.dart';
 import 'hospital_settings.dart';
 
+final _internalKey = RegExp(
+  r'\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b',
+  caseSensitive: false,
+);
+
+bool containsInternalKey(String value) => _internalKey.hasMatch(value);
+
+String hideInternalKeys(String text) =>
+    text.replaceAll(_internalKey, '[reference hidden]');
+
 class HmsRecord {
   HmsRecord(Map<String, dynamic> values) : values = Map.unmodifiable(values);
   final Map<String, dynamic> values;
   String get id => text('id');
   String text(String key) => values[key]?.toString() ?? '';
+  String get patientName {
+    final name = text('full_name');
+    return name.trim().isEmpty || containsInternalKey(name)
+        ? 'Name unavailable'
+        : name;
+  }
+
+  String get mrNumber {
+    final mr = text('mr_number');
+    return containsInternalKey(mr) ? '' : mr.trim();
+  }
+
+  bool get hasPatientIdentity =>
+      patientName != 'Name unavailable' && mrNumber.isNotEmpty;
+
   String get label {
     for (final key in [
       'display_name',
@@ -25,11 +50,22 @@ class HmsRecord {
       'message',
       'content',
     ]) {
-      if (text(key).isNotEmpty) return text(key);
+      final value = text(key).trim();
+      if (value.isNotEmpty && value != id && !containsInternalKey(value)) {
+        return value;
+      }
     }
-    return id;
+    return 'Name unavailable';
   }
 }
+
+String settingNotice(HmsRecord record) => switch (record.text(
+  'setting_source',
+)) {
+  'local' => 'The server omitted this setting. The displayed value is saved only on this device.',
+  'default' => 'The server omitted this setting. Showing a suggested default.',
+  _ => '',
+};
 
 abstract interface class DataGateway {
   bool get connected;
@@ -142,12 +178,31 @@ final class SupabaseDataGateway implements DataGateway {
       if (schema == 'hospital' &&
           ['save_room', 'save_department'].contains(action)) {
         try {
-          await _settings.remember(action, payload, result as Map);
+          final response = Map<String, dynamic>.from(result as Map);
+          final room = action == 'save_room';
+          final field = room ? 'bed_capacity' : 'department_type';
+          if (response[field] == null && response['id'] != null) {
+            final current = await supabaseClient
+                .schema('hospital')
+                .from(room ? 'rooms' : 'departments')
+                .select()
+                .eq('id', response['id'])
+                .maybeSingle();
+            if (current != null) response[field] = current[field];
+          }
+          await _settings.remember(action, payload, response);
         } catch (_) {
           return const AppFailure(
-            'Record saved, but the local setting was not stored. Enable browser storage and retry with the same values.',
+            'Record saved. The setting could not be confirmed. Refresh the list to check the saved value.',
           );
         }
+      }
+      if (result is Map && result['id'] is String) {
+        return CommandSaved(
+          result['id'] as String,
+          existingTicket: result['existing_ticket'] == true,
+          resumedDraft: result['resumed'] == true,
+        );
       }
       return const AppSuccess(null);
     } on Exception catch (error) {
@@ -267,7 +322,49 @@ final class CommonRepository extends SchemaRepository {
 
 // Stable secondary keys prevent rows moving between offset pages on equal times.
 List<(String, bool)> recordOrdering(String table) => switch (table) {
-  'appointment_board' => [('scheduled_at', false), ('id', true)],
+  'appointment_board' => [
+    ('arrival_rank', true),
+    ('scheduled_at', true),
+    ('id', true),
+  ],
+  'booking_impact' => [('scheduled_at', true), ('id', true)],
+  'awaiting_bed' => [
+    ('placement_rank', true),
+    ('approved_at', true),
+    ('id', true),
+  ],
+  'follow_up_board' => [
+    ('follow_up_rank', true),
+    ('requested_for', true),
+    ('id', true),
+  ],
+  'consult_board' => [
+    ('work_rank', true),
+    ('due_at', true),
+    ('signed_at', true),
+    ('id', true),
+  ],
+  'dose_review_board' => [
+    ('pending_review', false),
+    ('scheduled_at', true),
+    ('id', true),
+  ],
+  'bed_board' => [
+    ('ward_name', true),
+    ('room_number', true),
+    ('bed_number', true),
+    ('id', true),
+  ],
+  'procedure_board' ||
+  'nursing_tasks' ||
+  'pending_orders' ||
+  'order_directory' => [
+    if (table == 'order_directory') ('work_rank', true),
+    ('priority_rank', true),
+    ('scheduled_at', true),
+    ('created_at', true),
+    ('id', true),
+  ],
   'bed_history' => [('start_at', false), ('id', true)],
   'encounter_board' => [
     ('queue_rank', true),
@@ -284,15 +381,26 @@ List<(String, bool)> recordOrdering(String table) => switch (table) {
   'notifications' ||
   'staff_messages' ||
   'audit_logs' => [('created_at', false), ('id', true)],
+  'approval_board' => [('requested_at', false), ('id', true)],
+  'bed_reconciliation' => [('charge_date', true), ('id', true)],
   'receipt_board' || 'payments' => [('paid_at', false), ('id', true)],
   'payment_allocations' => [('payment_id', true), ('invoice_id', true)],
   'encounter_timeline' => [('occurred_at', false), ('id', true)],
   'medication_history' => [('scheduled_at', false), ('id', true)],
   'document_board' => [('uploaded_at', false), ('id', true)],
   'scheduled_doses' => [('scheduled_at', true), ('id', true)],
+  'note_board' => [('created_at', false), ('id', true)],
+  'observation_board' ||
   'vital_signs' => [('recorded_at', false), ('id', true)],
   'released_reports' ||
+  'result_inbox' ||
   'results_to_review' => [('released_at', false), ('id', true)],
+  'result_worklist' => [
+    ('work_rank', true),
+    ('due_at', true),
+    ('reviewed_at', true),
+    ('id', true),
+  ],
   _ => [('id', true)],
 };
 

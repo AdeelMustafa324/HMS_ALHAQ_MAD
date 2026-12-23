@@ -22,7 +22,7 @@ export async function verifyRestore(db,ids) {
    assert.deepEqual(after,before);
    const checks=await copy.exec(await readFile('docs/POST_MIGRATION_CHECK.sql','utf8'));
    const results=checks.flatMap(r=>r.rows);
-   assert.equal(results.length,18);
+   assert.equal(results.length,19);
    assert.deepEqual(results.filter(r=>!r.passed),[]);
    await copy.exec('set role authenticated');
    const rows=async role=>{
@@ -31,6 +31,6 @@ export async function verifyRestore(db,ids) {
    };
    assert.equal(Number(await rows('admin')),0);
    assert(Number(await rows('doctor'))>0);
-   console.log('PASS isolated local database restore',Object.keys(before.counts).length,'table counts,',before.policies.length,'policies, 18 catalog checks, admin denial and doctor read');
+   console.log('PASS isolated local database restore',Object.keys(before.counts).length,'table counts,',before.policies.length,'policies,',results.length,'catalog checks, admin denial and doctor read');
  }finally{await copy.close();}
 }

@@ -85,9 +85,9 @@ export async function check(){
   report(name+(status?' HTTP '+status:' no response'),status===401,!status?'check connectivity':'deploy this function and check unauthenticated POST handling');
  }
  if(!env.HMS_DEMO_ADMIN_PASSWORD&&!env.HMS_DEMO_ADMIN_USERNAME&&process.platform==='win32'&&process.env.LOCALAPPDATA){
-  const {accounts}=await import('./staging_vault.mjs');
-  if(accounts.admin?.username==='hms.admin'&&!accounts.admin.pending){
-   env.HMS_DEMO_ADMIN_USERNAME=accounts.admin.username;
+  const {accounts,fixtureUsername}=await import('./staging_vault.mjs');
+  if(accounts.admin&&!accounts.admin.pending){
+   env.HMS_DEMO_ADMIN_USERNAME=fixtureUsername('admin');
    env.HMS_DEMO_ADMIN_PASSWORD=accounts.admin.password;
   }
  }

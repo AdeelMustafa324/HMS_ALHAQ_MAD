@@ -16,6 +16,7 @@ class WorkspaceController extends ChangeNotifier {
     'common': CommonRepository(gateway),
   };
   final labels = <String, String>{};
+  final _pending = <String>{};
   static const referenceSources = {
     'patient_id': 'patient.patients',
     'order_id': 'clinical.order_directory',
@@ -35,13 +36,55 @@ class WorkspaceController extends ChangeNotifier {
     'head_nurse_id': 'security.staff_directory',
     'room_id': 'hospital.rooms',
     'service_id': 'hospital.services',
-    'invoice_id': 'finance.invoices',
+    'invoice_id': 'finance.invoice_dues',
     'specimen_id': 'laboratory.lab_specimens',
   };
   Object display(String key, dynamic value) {
     if (value is Map || value is List) return value;
     if (value == null) return 'Not recorded';
-    return labels['$key:$value'] ?? value.toString();
+    final resolved = labels['$key:$value'];
+    if (resolved != null) return resolved;
+    if (_pending.contains('$key:$value')) return 'Loading name…';
+    if (key.endsWith('_id') ||
+        key == 'id' ||
+        referenceSources.containsKey(key) ||
+        (containsInternalKey(value.toString()) &&
+            !const {
+              'content',
+              'instructions',
+              'description',
+              'message',
+              'reason',
+              'notes',
+            }.contains(key))) {
+      return 'Name unavailable';
+    }
+    return hideInternalKeys(value.toString());
+  }
+
+  /// Joined name and MR take precedence. A failed lookup must never turn a
+  /// visit key into a selectable identity.
+  bool confirmed(HmsRecord row, List<String> columns) {
+    if (loading || error != null) return false;
+    if (columns.contains('mr_number')) {
+      final identified = const [
+        'encounter_id',
+        'patient_id',
+        'mr_number',
+        'full_name',
+      ].any((key) => row.text(key).isNotEmpty);
+      // An unoccupied bed has no patient to resolve.
+      return !identified || row.hasPatientIdentity;
+    }
+    for (final field in ['patient_id', 'encounter_id']) {
+      final id = row.text(field);
+      if (id.isNotEmpty &&
+          columns.contains(field) &&
+          !labels.containsKey('$field:$id')) {
+        return false;
+      }
+    }
+    return true;
   }
 
   Future<void> _resolveLabels(
@@ -60,21 +103,39 @@ class WorkspaceController extends ChangeNotifier {
             pending.containsKey(cacheKey)) {
           continue;
         }
+        _pending.add(cacheKey);
         final source = entry.value.split('.');
         pending[cacheKey] = repositories[source[0]]!
             .list(source[1], filters: {'id': id})
-            .then((result) {
-              if (!_closed &&
-                  generation == _generation &&
-                  result is AppSuccess<List<HmsRecord>> &&
-                  result.data.isNotEmpty) {
-                labels[cacheKey] = result.data.first.label;
-              }
-            });
+            .then(
+              (result) {
+                if (_closed || generation != _generation) return;
+                _pending.remove(cacheKey);
+                if (result is AppSuccess<List<HmsRecord>> &&
+                    result.data.length == 1 &&
+                    result.data.single.id == id) {
+                  final row = result.data.single;
+                  final patient = const {
+                    'encounter_id',
+                    'patient_id',
+                  }.contains(entry.key);
+                  if (patient && row.hasPatientIdentity) {
+                    labels[cacheKey] = '${row.patientName} · ${row.mrNumber}';
+                  } else if (!patient && row.label != 'Name unavailable') {
+                    labels[cacheKey] = row.label;
+                  }
+                }
+                notifyListeners();
+              },
+              onError: (Object _) {
+                if (_closed || generation != _generation) return;
+                _pending.remove(cacheKey);
+                notifyListeners();
+              },
+            );
       }
     }
     await Future.wait(pending.values);
-    if (!_closed && generation == _generation) notifyListeners();
   }
 
   List<HmsRecord> rows = [];
@@ -84,6 +145,8 @@ class WorkspaceController extends ChangeNotifier {
   bool _closed = false;
   void invalidate() {
     _generation++;
+    labels.clear();
+    _pending.clear();
     offset = 0;
     rows = [];
     hasMore = false;
@@ -101,6 +164,8 @@ class WorkspaceController extends ChangeNotifier {
     List<String>? columns,
   }) async {
     final generation = ++_generation;
+    labels.clear();
+    _pending.clear();
     if (reset) {
       offset = 0;
       rows = [];
@@ -117,10 +182,24 @@ class WorkspaceController extends ChangeNotifier {
     if (_closed || generation != _generation) return;
     switch (result) {
       case AppSuccess<List<HmsRecord>>(:final data):
+        // A save can remove the only remaining record on a filtered last page.
+        if (data.isEmpty && offset > 0) {
+          offset = offset >= 50 ? offset - 50 : 0;
+          return load(
+            schema,
+            table,
+            reset: false,
+            search: search,
+            filters: filters,
+            columns: columns,
+          );
+        }
         rows = data;
         hasMore = data.length == 50;
         _resolveLabels(rows, generation, columns);
       case AppFailure<List<HmsRecord>>(:final message):
+        rows = [];
+        hasMore = false;
         error = message;
     }
     loading = false;

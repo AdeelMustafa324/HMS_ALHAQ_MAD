@@ -1,5 +1,15 @@
 # Al-Haq HMS web demonstration
 
+## Disposable preview of revision 126
+
+From the project root, run `npm run care:build` and then `npm run care:serve`. Open [the temporary hospital](http://127.0.0.1:5244/) after the ready message. It uses fictional records in memory and does not open the saved practice database. Stop the server with Ctrl+C before running the automated browser suites.
+
+- **Billing** can resume an invoice, review its lines and request a split. Sign out, choose **Second billing staff**, then open **Billing Approvals** to review it. A different account must decide the request.
+- **Doctor** can search Orders by MR and compare the same patient in My Patients. Open **Procedures** to review assigned work.
+- **Laboratory verifier** can open Verification and inspect a version before approval. **Relief nurse** can open the handover notification to check both names before accepting care.
+
+The [implementation reports](Documents/findings%20solutions/Done%20work/README.md) describe the local changes and the last deployment. The [connected web build and Android build 3](Documents/findings%20solutions/Done%20work/Deployment-126.md) use revision 126.
+
 ## Local practice
 
 Open [HMS Practice](http://127.0.0.1:5238/) and select a role. Log out to switch. The role selector is only available in the dedicated loopback build. Anyone with access to the local server can select any listed role. Use fictional information only. The test numbers are generated and must never be contacted. Hosted account provisioning and password changes are unavailable here.
@@ -18,7 +28,7 @@ The starting dataset has 64 fictional patients, 22 staff members, 8 departments,
 | Billing | Compare draft invoices, outstanding balances and receipts. |
 | Administrator | Compare occupancy in Ward Summary and review staff and prices. |
 
-Start the server with `npm run practice`. Run `npm run practice:build` first if the web build is missing or Flutter code changed. Chrome must be installed for the initial PDF generation. The first launch creates a local PGlite database under `.hms-practice/database`. Subsequent launches reuse it, including your edits. Neither command imports or updates staging. The fictional records and documents are independent from the connected workspace at port 5237.
+The first launch creates a local PGlite database under `.hms-practice/database`. Subsequent launches reuse it, including your edits. **Restarting with the current server applies missing migrations through 126 to the saved copy.** If retaining the earlier version, use the disposable preview above. Before upgrading, stop the saved server and back up the database. Build the matching client with `npm run practice:build`, then start with `npm run practice`. Chrome must be installed for the initial PDF generation. Neither command imports or updates staging. The fictional records and documents are independent from the connected workspace at port 5237.
 
 With the local server running, `npm run test:practice` checks that every workspace page has data, opens a signed PDF for each role with a document page, and exercises each practice login in Chrome. If you have completed or cleared a queue, its page can legitimately be empty.
 
@@ -26,19 +36,19 @@ With the local server running, `npm run test:practice` checks that every workspa
 
 Open **Documents / itrations / HMS logins** on the provisioning Windows account. Choose the role, then select **Show password** privately. Open [the local application](http://127.0.0.1:5237/) in Chrome. If the server is stopped, launch **Start HMS server** from the same folder and keep its terminal open. The **Open HMS** shortcut points to that local address.
 
-Use synthetic data only. Passwords are individually generated and protected by the Windows account. The helper reads the original staging credentials. After a manual password change, use the new credentials. Avoid resetting shared fixtures during automated checks.
+Use synthetic data only. The helper reads the named test accounts from the protected Windows vault. The connected APK and web app share the same staging logins. After a manual password change, use the new credentials. Avoid resetting shared fixtures during automated checks.
 
-| Login | Workspace and example |
+| Account in the helper | Workspace and example |
 |---|---|
-| `hms.admin` | Review staff, doctors, departments, wards and audit records. |
-| `hms.receptionist` | Find the two demonstration patients by name or MR. Review their visits and tokens. |
-| `hms.doctor` | Open My Patients and review the signed consultation and clinical timeline. |
-| `hms.nurse` | Review assigned patients and scheduled doses. The completed journey no longer appears as active work. |
-| `hms.head_nurse` | Review the ward roster, bed status and staffing. |
-| `hms.lab` | Open Released Reports and Patient Documents. |
-| `hms.verifier` | Use the second laboratory login for independent verification. |
-| `hms.billing` | Review two issued invoices, payment receipts and the remaining advance. |
-| `hms.relief` | Second nurse for the handover workflow. |
+| Administrator | Review staff, doctors, departments, wards and audit records. |
+| Receptionist | Find the two demonstration patients by name or MR. Review their visits and tokens. |
+| Doctor | Open My Patients and review the signed consultation and clinical timeline. |
+| Nurse | Review assigned patients and scheduled doses. The completed journey no longer appears as active work. |
+| Head nurse | Review the ward roster, bed status and staffing. |
+| Laboratory | Open Released Reports and Patient Documents. |
+| Second laboratory verifier | Use the second laboratory login for independent verification. |
+| Billing | Review two issued invoices, payment receipts and the remaining advance. |
+| Relief nurse | Second nurse for the handover workflow. |
 
 Log out between roles or use separate browser profiles. Tabs in the same profile share a session. The synthetic journey is closed, so an empty active queue is expected. Open a new synthetic visit to demonstrate active work. Print actions require **Open PDF** and the browser print command. Close patient tabs when finished.
 

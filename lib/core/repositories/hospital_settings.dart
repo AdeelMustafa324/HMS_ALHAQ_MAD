@@ -19,7 +19,7 @@ String inferDepartmentType(String name, String code) {
   return 'clinical';
 }
 
-// Existing installations lack these columns. Local settings only apply to
+// Legacy installations can omit these columns. Local settings only apply to
 // this project on this device. A server column always takes precedence.
 class HospitalSettings {
   const HospitalSettings([this.store = const SecureDraftStore()]);
@@ -37,12 +37,25 @@ class HospitalSettings {
       _ => null,
     };
     if (field == null || row[field] != null) return row;
-    final local = await store.read(_key(field, row['id'] as String));
+    String? local;
+    try {
+      local = await store.read(_key(field, row['id'] as String));
+    } on Exception {
+      // A legacy server can still show a distinct default without device storage.
+      local = null;
+    }
+    final capacity = int.tryParse(local ?? '');
+    final valid = field == 'bed_capacity'
+        ? capacity != null && capacity >= 1 && capacity <= 50
+        : departmentTypes.contains(local);
     return {
       ...row,
+      'setting_source': valid ? 'local' : 'default',
       field: field == 'bed_capacity'
-          ? int.tryParse(local ?? '') ?? defaultCapacity
-          : departmentTypes.contains(local)
+          ? valid
+                ? capacity
+                : defaultCapacity
+          : valid
           ? local
           : inferDepartmentType(row['name'] ?? '', row['code'] ?? ''),
     };
@@ -58,7 +71,7 @@ class HospitalSettings {
       'save_department' => 'department_type',
       _ => null,
     };
-    if (field == null || data[field] == null || result.containsKey(field)) {
+    if (field == null || data[field] == null || result[field] != null) {
       return;
     }
     final id = result['id'] as String;

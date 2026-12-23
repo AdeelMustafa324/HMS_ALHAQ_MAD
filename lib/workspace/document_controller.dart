@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../core/app_result.dart';
 import '../core/repositories/schema_repository.dart';
+import '../core/repositories/billing_document.dart';
 import 'catalog.dart';
 import 'print_layout.dart';
 import 'visit_printing.dart';
@@ -20,19 +21,6 @@ class DocumentController {
     return accepted
         ? const AppSuccess(null)
         : const AppFailure('Printing was cancelled.');
-  }
-
-  Future<String> _reference(
-    String schema,
-    String table,
-    String id,
-    String field,
-  ) async {
-    final result = await gateway.list(schema, table, filters: {'id': id});
-    if (result is AppSuccess<List<HmsRecord>> && result.data.length == 1) {
-      return result.data.single.text(field);
-    }
-    return '';
   }
 
   Future<AppResult<void>> printVisit(
@@ -62,7 +50,7 @@ class DocumentController {
       });
       if (audit is AppFailure<void>) return audit;
       return await _print(
-        '${consultation ? 'Consultation' : 'Token'}-${record.id}.pdf',
+        '${consultation ? 'Consultation' : 'Token'}.pdf',
         bytes,
       );
     } on Exception catch (error) {
@@ -81,58 +69,22 @@ class DocumentController {
       final lab = page.schema == 'laboratory';
       final receipt = page.table == 'receipt_board' || page.table == 'payments';
       final schema = lab ? 'laboratory' : 'finance';
-      final childTable = lab
-          ? 'lab_result_values'
-          : receipt
-          ? 'payment_allocations'
-          : 'invoice_items';
-      final filter = lab
-          ? 'result_id'
-          : receipt
-          ? 'payment_id'
-          : 'invoice_id';
-      final rows = <HmsRecord>[];
-      for (var offset = 0; ; offset += 50) {
-        final response = await gateway.list(
-          schema,
-          childTable,
-          offset: offset,
-          filters: {filter: record.id},
+      final List<HmsRecord> rows;
+      if (lab) {
+        final result = await loadResultValues(gateway, record.id);
+        if (result is AppFailure<List<HmsRecord>>) {
+          return AppFailure(result.message);
+        }
+        rows = (result as AppSuccess<List<HmsRecord>>).data;
+      } else {
+        final result = await readBillingDocument(
+          gateway,
+          record.id,
+          receipt: receipt,
         );
-        if (response is AppFailure<List<HmsRecord>>) {
-          return AppFailure(response.message);
-        }
-        final values = (response as AppSuccess<List<HmsRecord>>).data;
-        rows.addAll(values);
-        if (values.length < 50) break;
-      }
-      if (receipt) {
-        final mr = await _reference(
-          'patient',
-          'patients',
-          record.text('patient_id'),
-          'mr_number',
-        );
-        if (mr.isEmpty) {
-          return const AppFailure(
-            'Unable to verify the patient MR number. Refresh and retry.',
-          );
-        }
-        record = HmsRecord({...record.values, 'mr_number': mr});
-        for (var i = 0; i < rows.length; i++) {
-          final number = await _reference(
-            'finance',
-            'invoices',
-            rows[i].text('invoice_id'),
-            'invoice_number',
-          );
-          if (number.isEmpty) {
-            return const AppFailure(
-              'Unable to verify the invoice number. Refresh and retry.',
-            );
-          }
-          rows[i] = HmsRecord({...rows[i].values, 'invoice_number': number});
-        }
+        if (result is AppFailure<HmsRecord>) return AppFailure(result.message);
+        record = (result as AppSuccess<HmsRecord>).data;
+        rows = billingLines(record, receipt: receipt);
       }
       final theme = await printTheme();
       final pdf = pw.Document();
@@ -146,6 +98,12 @@ class DocumentController {
           'amount',
           'allocated',
           'advance',
+          'credited',
+          'refunded',
+          'reversed',
+          'net_received',
+          'gross_applied',
+          'line_total',
           'unit_price',
           'discount',
           'tax',
@@ -155,14 +113,28 @@ class DocumentController {
         ].contains(key)) {
           return num.tryParse(text)?.toStringAsFixed(2) ?? text;
         }
-        return text;
+        return staffValue(key, text);
       }
 
       final columns = lab
           ? ['component_name', 'value', 'unit', 'reference_range', 'flag']
           : receipt
-          ? ['invoice_number', 'amount']
-          : ['description', 'quantity', 'unit_price', 'discount', 'tax'];
+          ? [
+              'invoice_number',
+              'gross_applied',
+              'credited',
+              'refunded',
+              'reversed',
+              'amount',
+            ]
+          : [
+              'description',
+              'quantity',
+              'unit_price',
+              'discount',
+              'tax',
+              'line_total',
+            ];
       final title = lab
           ? 'Laboratory report'
           : receipt
@@ -203,6 +175,9 @@ class DocumentController {
                         'full_name',
                         'mr_number',
                         'amount',
+                        'reversed',
+                        'refunded',
+                        'net_received',
                         'allocated',
                         'advance',
                         'method',
@@ -211,9 +186,11 @@ class DocumentController {
                     : [
                         'invoice_number',
                         'full_name',
+                        'mr_number',
                         'total',
                         'paid',
                         'due',
+                        'issued_at',
                         'status',
                       ])
               pw.Padding(
@@ -225,22 +202,29 @@ class DocumentController {
                 ),
               ),
             pw.SizedBox(height: 16),
-            pw.TableHelper.fromTextArray(
-              headers: columns.map(humanLabel).toList(),
-              cellBuilder: (column, value, row) =>
-                  printText(theme, value.toString(), size: 9),
-              data: rows
-                  .map(
-                    (row) =>
-                        columns.map((key) => formatValue(row, key)).toList(),
-                  )
-                  .toList(),
-              cellStyle: const pw.TextStyle(fontSize: 9),
-              headerStyle: pw.TextStyle(
-                fontSize: 9,
-                fontWeight: pw.FontWeight.bold,
+            if (rows.isNotEmpty)
+              pw.TableHelper.fromTextArray(
+                headers: columns
+                    .map(
+                      (field) => receipt && field == 'amount'
+                          ? 'Applied now'
+                          : humanLabel(field),
+                    )
+                    .toList(),
+                cellBuilder: (column, value, row) =>
+                    printText(theme, value.toString(), size: 9),
+                data: rows
+                    .map(
+                      (row) =>
+                          columns.map((key) => formatValue(row, key)).toList(),
+                    )
+                    .toList(),
+                cellStyle: const pw.TextStyle(fontSize: 9),
+                headerStyle: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
               ),
-            ),
             if (receipt)
               pw.Padding(
                 padding: const pw.EdgeInsets.only(top: 16),
@@ -252,7 +236,7 @@ class DocumentController {
           footer: (context) => pw.Align(
             alignment: pw.Alignment.centerRight,
             child: pw.Text(
-              "${lab ? record.text('mr_number') : record.text(receipt ? 'receipt_number' : 'invoice_number')}   /   Page ${context.pageNumber} of ${context.pagesCount}",
+              "Page ${context.pageNumber} of ${context.pagesCount}",
               style: const pw.TextStyle(fontSize: 9),
             ),
           ),
@@ -269,7 +253,10 @@ class DocumentController {
         'request_id': _requestId(),
       });
       if (audit is AppFailure<void>) return audit;
-      return await _print('$title-${record.id}.pdf', bytes);
+      final name = lab
+          ? 'Laboratory-report'
+          : record.text(receipt ? 'receipt_number' : 'invoice_number');
+      return await _print('$name.pdf', bytes);
     } on Exception catch (error) {
       return AppFailure(
         'The document could not be printed. Check your printer and retry.',

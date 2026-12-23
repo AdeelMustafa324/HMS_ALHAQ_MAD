@@ -1,7 +1,9 @@
+import {reviewedInvoice} from './local_database.mjs';
 // Fictional people and encounters for local software practice only.
 // All mobile numbers are generated test strings. Never use them to contact anyone.
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
+import {reviewedResult} from './local_database.mjs';
 
 const staff = [
   ['admin','Faris Siddiqui','Administration','Operations Manager'],
@@ -27,7 +29,7 @@ const staff = [
   ['zoha.farooq','Zoha Farooq','Reception','Front Desk Officer','receptionist'],
   ['hamza.rauf','Hamza Rauf','Accounts','Cashier','billing'],
 ];
-export const logins = staff.slice(0,9).map(row=>row[0]);
+export const logins = [...staff.slice(0,9).map(row=>row[0]),'hamza.rauf'];
 const departments = [
   ['Medicine','General Medicine','MED'],['Cardiology','Cardiology','CARD'],
   ['Surgery','General Surgery','SUR'],['Orthopaedics','Orthopaedics','ORTH'],
@@ -54,7 +56,7 @@ future.setUTCHours(4,0,0,0); // 09:00 Karachi
 const at = mins=>new Date(future.getTime()+mins*60000).toISOString();
 
 export async function seedPractice(db){
-  const dept={}, ids={}, doctors=['doctor','asad.ali','rabia.khan','umer.raza'], fees=[], tests=[];
+  const dept={}, ids={}, doctors=['doctor','asad.ali','rabia.khan','umer.raza'], fees=[], tests=[], procedures=[];
   await db.transaction(async tx=>{
     for(const [key,name,code,type='clinical'] of departments){
       dept[key]=randomUUID();
@@ -88,6 +90,7 @@ export async function seedPractice(db){
     for(const [kind,suffix,price] of [['consultation','Consultation',1500+i*300],['consultation','Follow-up',900+i*200],['procedure','Dressing change',600+i*100]]){
       const id=await setup('service',{name:name+' '+suffix,code:code+'-'+suffix.slice(0,3).toUpperCase(),type:kind,department_id:dept[key],price});
       if(suffix==='Consultation')fees.push(id);
+      if(kind==='procedure')procedures.push(id);
     }
   }
   for(const [i,[name,code,unit]] of exams.entries()){
@@ -137,7 +140,7 @@ export async function seedPractice(db){
     const w=[0,0,0,0,1,1,1,2,3,4,1,0][i];
     const d=i<12?Math.max(0,w-1):i>=28 && i<=30?i-28:i>=31||i%2===0?0:1+i%3;
     const dr=doctors[d], patient_id=patients[i], emergency=i>=38;
-    const visit=await rec('create_encounter',{patient_id,doctor_id:ids[dr],department_id:dept[departments[d][0]],
+    const visit=await rec('create_encounter',{patient_id,doctor_id:i===39?null:ids[dr],department_id:dept[departments[d][0]],
       type:emergency?'emergency':'opd',priority:emergency?'emergency':i%5===0?'urgent':'routine'});
     const care=(action,payload)=>run(dr,'clinical',action,payload);
     const queue=action=>run(dr,'patient',action,{id:visit});
@@ -168,12 +171,19 @@ export async function seedPractice(db){
           await care('sign_order',{id:order_id});
           return item;
         };
-        await order('nursing_task',{instructions:['Record intake chart','Update observation sheet','Complete handover checklist'][i%3]});
+        if(i===0 || i===4){
+          const id=await order('procedure',{service_id:procedures[d],instructions:'Training procedure'});
+          if(i===4)await care('complete_procedure',{id,reason:'Completed in the practice ward.'});
+        }
+        await order('nursing_task',{scheduled_at:i===1?null:new Date(Date.now()+(i-2)*1800000).toISOString(),instructions:['Record intake chart','Update observation sheet','Complete handover checklist'][i%3]});
         if(i<4){
           const item=await order('medication',{medication_name:'Training placebo',dose:'One unit',route:'Simulation',frequency:'Practice round'});
           if(i===0){
             const due=(await db.query('select id from clinical.scheduled_doses where order_item_id=$1 order by scheduled_at limit 1',[item])).rows[0];
-            await nursing('record_scheduled_dose',{id:due.id,status:'held',reason:'Pending review'});
+            const original=await nursing('record_scheduled_dose',{id:due.id,status:'held',reason:'Pending review'});
+            await nursing('correct_medication_outcome',{id:original,reason:'Training entry requires verification'});
+            const request=await care('save_note',{encounter_id,note_type:'consult_request',recipient_id:ids['tariq.aziz'],content:'Training review of ward progress'});
+            await care('sign_note',{id:request,due_at:at(1440)});
           }
         }
         if(i===2){
@@ -183,6 +193,10 @@ export async function seedPractice(db){
         for(let j=0;j<2;j++){
           const k=(i+j*3)%tests.length, phase=(i+j*4)%8;
           const item=await order('lab',{service_id:tests[k],quantity:1});
+          if(i===0 && j===0){
+            const original=await lab('collect_specimen',{id:item,barcode:'SP-RETURN-01',specimen_type:'Whole blood'});
+            await run('verifier','laboratory','reject_specimen',{id:original,reason:'Training sample returned for a replacement label'});
+          }
           if(phase<2)continue;
           const specimen_id=await lab('collect_specimen',{id:item,barcode:'SP-'+(84001+2*i+j),specimen_type:k===0||k===3?'Whole blood':'Serum'});
           if(phase===2)continue;
@@ -191,23 +205,33 @@ export async function seedPractice(db){
           const result_id=await lab('save_result_draft',{specimen_id});
           await lab('save_result_value',{result_id,component_code:exams[k][1],value:exams[k][3]});
           if(phase===4)continue;
-          await run('verifier','laboratory','verify_result',{id:result_id});
+          const reviewed=await db.transaction(async tx=>{
+            await tx.exec('set local role authenticated');
+            await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[ids.verifier]);
+            return reviewedResult(tx,result_id);
+          });
+          await run('verifier','laboratory','verify_result',reviewed);
           if(phase===5)continue;
           await run('verifier','laboratory','release_result',{id:result_id});
+          if(i===2 && j===1)await run(dr,'common','review_result',{
+            id:result_id,action:'follow_up',followup_owner_id:ids[dr],due_at:at(180)});
         }
       }
     }else if(i<28){
-      await run(dr,'patient','complete_visit',{id:visit,disposition:i%2?'follow_up':'completed'});
+      await run(dr,'patient','complete_visit',{id:visit,disposition:i===12||i%2?'follow_up':'completed',
+        ...(i===12||i%2?{requested_for:at(7*1440).slice(0,10)}:{})});
     }
     if(i<28){
       const id=await finance('create_invoice',{encounter_id:visit});
       await finance('add_consultation_charge',{id,service_id:fees[d]});
       if(i%5!==0){
-        await finance('issue_invoice',{id});
+        await finance('issue_invoice',await reviewedInvoice(db,id));
         if(i%4!==0)await finance('record_payment',{patient_id,amount:[0,750,1500+d*300,2000+d*300][i%4],reference:'Counter '+(1+i%2)+' / '+(2100+i)});
       }
     }
   }
+  const [draft]=(await db.query("select id from finance.invoices where status='draft' order by created_at,id limit 1")).rows;
+  await run('hamza.rauf','finance','request_split',{id:draft.id,reason:'Separate counter collection requested in this practice case.'});
   for(const [from,to,message] of [
     ['receptionist','doctor','The morning clinic list is ready for review.'],
     ['doctor','nurse','Please confirm the ward handover list.'],

@@ -1,12 +1,42 @@
--- READ ONLY: compare installed FKs with the local 100-108 reference.
+-- READ ONLY: compare installed FKs with the local 100-126 reference.
 -- Run the whole file in the same Supabase SQL Editor; paste/export the result rows.
 -- An exact baseline returns zero rows. Additional/changed/missing constraints are listed.
 -- Never drop constraints solely because they appear here: review both definitions.
 -- This reads catalogs only. It does not inspect or modify patient records.
 begin transaction read only;
 set local search_path = pg_catalog;
-with expected(table_name,constraint_name,definition) as (
+with manifest(table_name,constraint_name,definition) as (
  values
+  ('finance.approvals','approvals_decided_by_fkey','FOREIGN KEY (decided_by) REFERENCES security.profiles(id) ON DELETE RESTRICT'),
+  ('finance.approvals','approvals_invoice_id_fkey','FOREIGN KEY (invoice_id) REFERENCES finance.invoices(id) ON DELETE RESTRICT'),
+  ('finance.approvals','approvals_payment_id_invoice_id_fkey','FOREIGN KEY (payment_id, invoice_id) REFERENCES finance.payment_allocations(payment_id, invoice_id) ON DELETE RESTRICT'),
+  ('finance.approvals','approvals_requested_by_fkey','FOREIGN KEY (requested_by) REFERENCES security.profiles(id) ON DELETE RESTRICT'),
+  ('finance.approvals','approvals_split_invoice_id_fkey','FOREIGN KEY (split_invoice_id) REFERENCES finance.invoices(id) ON DELETE RESTRICT'),
+  ('finance.invoice_items','invoice_items_tariff_id_fkey','FOREIGN KEY (tariff_id) REFERENCES finance.service_tariffs(id) ON DELETE RESTRICT'),
+  ('finance.invoices','invoices_abandoned_by_fkey','FOREIGN KEY (abandoned_by) REFERENCES security.profiles(id) ON DELETE RESTRICT'),
+  ('finance.service_tariffs','service_tariffs_changed_by_fkey','FOREIGN KEY (changed_by) REFERENCES security.profiles(id) ON DELETE RESTRICT'),
+  ('finance.service_tariffs','service_tariffs_service_id_fkey','FOREIGN KEY (service_id) REFERENCES hospital.services(id) ON DELETE RESTRICT'),
+  ('common.notifications','notifications_allocation_id_fkey','FOREIGN KEY (allocation_id) REFERENCES patient.bed_allocations(id) ON DELETE RESTRICT'),
+  ('common.notifications','notifications_dose_id_fkey','FOREIGN KEY (dose_id) REFERENCES clinical.medication_administrations(id) ON DELETE RESTRICT'),
+  ('common.notifications','notifications_follow_up_id_fkey','FOREIGN KEY (follow_up_id) REFERENCES patient.follow_up_requests(id) ON DELETE RESTRICT'),
+  ('common.notifications','notifications_message_id_fkey','FOREIGN KEY (message_id) REFERENCES common.staff_messages(id) ON DELETE RESTRICT'),
+  ('common.notifications','notifications_note_id_fkey','FOREIGN KEY (note_id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT'),
+  ('common.notifications','notifications_review_id_fkey','FOREIGN KEY (review_id) REFERENCES common.diagnostic_reviews(id) ON DELETE RESTRICT'),
+  ('common.notifications','notifications_specimen_id_fkey','FOREIGN KEY (specimen_id) REFERENCES laboratory.lab_specimens(id) ON DELETE RESTRICT'),
+  ('common.notifications','notifications_ward_id_fkey','FOREIGN KEY (ward_id) REFERENCES hospital.wards(id) ON DELETE RESTRICT'),
+  ('common.result_followups','result_followups_id_fkey','FOREIGN KEY (id) REFERENCES common.diagnostic_reviews(id) ON DELETE RESTRICT'),
+  ('common.result_followups','result_followups_owner_id_fkey','FOREIGN KEY (owner_id) REFERENCES security.doctors(id) ON DELETE RESTRICT'),
+  ('common.result_followups','result_followups_repeat_item_id_fkey','FOREIGN KEY (repeat_item_id) REFERENCES clinical.clinical_order_items(id) ON DELETE RESTRICT'),
+  ('laboratory.lab_specimens','lab_specimens_replaces_specimen_id_fkey','FOREIGN KEY (replaces_specimen_id) REFERENCES laboratory.lab_specimens(id) ON DELETE RESTRICT'),
+  ('clinical.clinical_order_items','clinical_order_items_previous_item_id_fkey','FOREIGN KEY (previous_item_id) REFERENCES clinical.clinical_order_items(id) ON DELETE RESTRICT'),
+  ('clinical.consultations','consultations_id_fkey','FOREIGN KEY (id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT'),
+  ('clinical.consultations','consultations_reply_id_fkey','FOREIGN KEY (reply_id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT'),
+  ('clinical.consultations','consultations_replacement_id_fkey','FOREIGN KEY (replacement_id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT'),
+  ('clinical.dose_resolutions','dose_resolutions_id_fkey','FOREIGN KEY (id) REFERENCES clinical.medication_administrations(id) ON DELETE RESTRICT'),
+  ('clinical.dose_resolutions','dose_resolutions_reviewed_by_fkey','FOREIGN KEY (reviewed_by) REFERENCES security.profiles(id) ON DELETE RESTRICT'),
+  ('patient.follow_up_requests','follow_up_requests_appointment_id_fkey','FOREIGN KEY (appointment_id) REFERENCES patient.appointments(id) ON DELETE RESTRICT'),
+  ('patient.follow_up_requests','follow_up_requests_encounter_id_fkey','FOREIGN KEY (encounter_id) REFERENCES patient.encounters(id) ON DELETE RESTRICT'),
+  ('patient.follow_up_requests','follow_up_requests_updated_by_fkey','FOREIGN KEY (updated_by) REFERENCES security.profiles(id) ON DELETE RESTRICT'),
   ('clinical.clinical_notes','clinical_notes_author_id_fk','FOREIGN KEY (author_id) REFERENCES security.profiles(id) ON DELETE RESTRICT'),
   ('clinical.clinical_notes','clinical_notes_encounter_id_fk','FOREIGN KEY (encounter_id) REFERENCES patient.encounters(id) ON DELETE RESTRICT'),
   ('clinical.clinical_notes','clinical_notes_previous_note_id_fk','FOREIGN KEY (previous_note_id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT'),
@@ -96,6 +126,20 @@ with expected(table_name,constraint_name,definition) as (
   ('security.doctors','doctors_id_fk','FOREIGN KEY (id) REFERENCES security.profiles(id) ON DELETE RESTRICT'),
   ('security.profiles','profiles_department_id_fk','FOREIGN KEY (department_id) REFERENCES hospital.departments(id) ON DELETE RESTRICT'),
   ('security.profiles','profiles_id_fk','FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE RESTRICT')
+), expected as (
+ select * from manifest where (to_regprocedure('patient.queue_guard(text,jsonb)') is not null
+   or (table_name not in ('patient.follow_up_requests','clinical.consultations','clinical.dose_resolutions')
+       and constraint_name<>'clinical_order_items_previous_item_id_fkey'))
+   and (to_regclass('laboratory.review_snapshot') is not null or constraint_name not in
+        ('notifications_specimen_id_fkey','lab_specimens_replaces_specimen_id_fkey'))
+   and (to_regclass('common.result_worklist') is not null or
+        (table_name<>'common.result_followups' and constraint_name<>'notifications_review_id_fkey'))
+   and (to_regclass('finance.invoice_review') is not null or
+       (table_name not in ('finance.approvals','finance.service_tariffs')
+         and constraint_name not in ('invoice_items_tariff_id_fkey','invoices_abandoned_by_fkey')))
+   and (to_regprocedure('common.notice_targets()') is not null or constraint_name not in
+        ('notifications_allocation_id_fkey','notifications_dose_id_fkey','notifications_follow_up_id_fkey',
+         'notifications_message_id_fkey','notifications_note_id_fkey','notifications_ward_id_fkey'))
 ), live as (
  select n.nspname||'.'||t.relname as table_name,c.conname as constraint_name,
   pg_get_constraintdef(c.oid) as definition,

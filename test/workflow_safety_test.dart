@@ -125,25 +125,38 @@ void main() {
   });
 
   testWidgets(
-    'verification remains disabled on partial report load and retries every page',
+    'verification rejects a partial snapshot and reloads all 51 components together',
     (tester) async {
       var failSecondPage = true;
       final offsets = <int>[];
       final gateway = FakeGateway((table, offset) async {
+        expect(table, 'review_snapshot');
         offsets.add(offset);
-        if (offset == 50 && failSecondPage) {
-          return const AppFailure('Report values unavailable');
-        }
-        return AppSuccess(
-          List.generate(
-            offset == 0 ? 50 : 1,
-            (i) => HmsRecord({
-              'id': 'value-${offset + i}',
-              'component_name': 'Component ${offset + i}',
-              'value': '1',
-            }),
-          ),
-        );
+        return AppSuccess([
+          HmsRecord({
+            'id': 'report',
+            'status': 'draft',
+            'review_revision': 8,
+            'complete': true,
+            'entered_by': 'author',
+            'full_name': 'Synthetic Patient',
+            'mr_number': 'MR-Test',
+            'version_number': 1,
+            'test_definition': {
+              'components': List.generate(51, (i) => {'code': 'C$i'}),
+            },
+            'components': List.generate(
+              failSecondPage ? 50 : 51,
+              (i) => {
+                'id': 'value-$i',
+                'result_id': 'report',
+                'component_code': 'C$i',
+                'component_name': 'Component $i',
+                'value': '1',
+              },
+            ),
+          }),
+        ]);
       });
       final controller = WorkspaceController(gateway);
       await tester.pumpWidget(
@@ -167,7 +180,7 @@ void main() {
         isNull,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Report values unavailable'), findsOneWidget);
+      expect(find.textContaining('The report is incomplete'), findsOneWidget);
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
@@ -179,7 +192,8 @@ void main() {
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,
       );
-      expect(offsets, [0, 50, 0, 50]);
+      expect(offsets, [0, 0]);
+      expect(find.text('Component 50 · C50'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();

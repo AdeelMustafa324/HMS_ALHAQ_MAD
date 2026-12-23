@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'print_layout.dart';
+import 'catalog.dart';
 import '../core/app_result.dart';
 import '../core/repositories/schema_repository.dart';
 
@@ -156,9 +157,13 @@ Future<Uint8List> buildVisitPdf(
           'Doctor': data.doctor,
           'Department': data.department,
           'Visit': visit.text('type').toUpperCase(),
-          'Priority': visit.text('priority'),
+          'Priority': staffValue('priority', visit.text('priority')),
           'Started': karachiPrintTime(visit.text('started_at')),
-          if (consultation) 'Allergy status': visit.text('allergy_status'),
+          if (consultation)
+            'Allergy status': staffValue(
+              'allergy_status',
+              visit.text('allergy_status'),
+            ),
         }.entries)
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 6),
@@ -178,7 +183,7 @@ Future<Uint8List> buildVisitPdf(
             pw.Header(
               level: 2,
               text:
-                  '${note.text('note_type').replaceAll('_', ' ')} / ${karachiPrintTime(note.text('signed_at'))}',
+                  '${staffValue('note_type', note.text('note_type'))} / ${karachiPrintTime(note.text('signed_at'))}',
             ),
             if (note.text('previous_note_id').isNotEmpty)
               pw.Text(

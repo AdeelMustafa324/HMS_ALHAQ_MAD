@@ -1,3 +1,4 @@
+import {reviewedInvoice} from './local_database.mjs';
 import {testIntegrity} from './test_integrity.mjs';
 // Local regression suite. No network or hosted credentials are used.
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ export async function runRegressionTests(c){
   for(const [table,cols] of Object.entries(contract))for(const [column,,spec] of cols){const m=spec.match(/FK → (\w+)\.(\w+)\.(\w+)/);if(!m)continue;
    const n=(await db.query("select count(*)::int n from pg_constraint c join pg_attribute a on a.attrelid=c.conrelid and a.attnum=any(c.conkey) join pg_attribute b on b.attrelid=c.confrelid and b.attnum=any(c.confkey) where c.contype='f' and c.conrelid=$1::regclass and c.confrelid=$2::regclass and a.attname=$3 and b.attname=$4 and c.confdeltype='r'",[table,m[1]+'.'+m[2],column,m[3]])).rows[0].n;assert.ok(n>0,table+'.'+column);}
   const diagnostics=await db.exec(await readFile('docs/DATABASE_ORPHAN_CHECK.sql','utf8'));
-  assert.equal(diagnostics.length,89);for(const result of diagnostics)for(const row of result.rows)assert.equal(Number(row.orphan_count),0,row.relationship);
+  assert.equal(diagnostics.length,119);for(const result of diagnostics)for(const row of result.rows)assert.equal(Number(row.orphan_count),0,row.relationship);
  });
  await check('A02_nonexistent_references_rejected',async()=>{
   await db.exec('set role authenticated');await failure(()=>cmd('receptionist','patient','create_encounter',{patient_id:'99999999-9999-4999-8999-999999999999',department_id:dept,doctor_id:ids.doctor,type:'opd'}),/does not exist/);
@@ -49,12 +50,12 @@ export async function runRegressionTests(c){
  await check('A07_void_replacement_and_draft_line_removal',async()=>{
   const {e}=await freshVisit();const o=await cmd('doctor','clinical','create_order',{encounter_id:e,order_type:'nursing_task',priority:'routine'});
   const i=await cmd('doctor','clinical','add_order_item',{order_id:o,service_id:service,quantity:1,instructions:'Synthetic charge'});await cmd('doctor','clinical','sign_order',{id:o});await cmd('nurse','clinical','complete_task',{id:i});
-  const inv=await cmd('billing','finance','create_invoice',{encounter_id:e});await cmd('billing','finance','add_charge',{id:i,invoice_id:inv});await cmd('billing','finance','issue_invoice',{id:inv});await cmd('billing','finance','void_invoice',{id:inv,reason:'Correction'});
+  const inv=await cmd('billing','finance','create_invoice',{encounter_id:e});await cmd('billing','finance','add_charge',{id:i,invoice_id:inv});await cmd('billing','finance','issue_invoice',await reviewedInvoice(db,inv));await cmd('billing','finance','void_invoice',{id:inv,reason:'Correction'});
   assert.equal((await db.query('select id from finance.unbilled_charges where id=$1',[i])).rows.length,1);
   const next=await cmd('billing','finance','create_invoice',{encounter_id:e});const line=await cmd('billing','finance','add_charge',{id:i,invoice_id:next});
   await failure(()=>cmd('billing','finance','add_charge',{id:i,invoice_id:next}),/already|billed|unique/);
   await cmd('billing','finance','remove_invoice_line',{id:line,reason:'Draft correction'});
-  const replacement=await cmd('billing','finance','add_charge',{id:i,invoice_id:next});await cmd('billing','finance','issue_invoice',{id:next});
+  const replacement=await cmd('billing','finance','add_charge',{id:i,invoice_id:next});await cmd('billing','finance','issue_invoice',await reviewedInvoice(db,next));
   await failure(()=>cmd('billing','finance','remove_invoice_line',{id:replacement,reason:'Denied'}),/eligible/);
  });
  await check('A08_one_patient_day_maximum_occupied_rate',async()=>{

@@ -2,7 +2,11 @@
 
 Flutter hospital management app for the new staff-only database: seven schemas and seven role workspaces. The old implementation is preserved under `legacy/`.
 
-The [connected staging verification](docs/VERIFICATION_2026-12-21.md) covers seven roles and the private synthetic database. The browser app runs on [this computer](http://127.0.0.1:5237/). Use only synthetic data. [Open the demo guide](DEMO.md) for login and restart instructions or [read the build log](docs/itrations/00.md).
+The [24 December staging update](Documents/findings%20solutions/Done%20work/Deployment-126.md) covers database revision 126, the connected web build and Android build 3. The [connected web app](http://127.0.0.1:5237/) runs on this computer and uses the private synthetic Supabase project. Use only fictional data. [Open the demo guide](DEMO.md) for login and restart instructions.
+
+**Revision 126** includes the [billing, identity and mobile changes](Documents/findings%20solutions/Done%20work/README.md) from files 07–09. Keep the connected client paired with its installed database. The new client needs [124–126](supabase/RUN_ORDER.md#124126--identity-procedures-and-billing) for orders, documents and billing.
+
+To try the new version with disposable fictional records, run `npm run care:build`, then `npm run care:serve` and open [the temporary hospital](http://127.0.0.1:5244/). Stopping this server discards its changes. Use `npm run test:billing` for the upgrade and billing checks and `npm run test:workflows:web` for the temporary Chrome suites with the server stopped.
 
 ## Test with a populated local hospital
 
@@ -16,7 +20,7 @@ From the project root on the configured Windows account, run `npm run web` if th
 
 In Departments, choose Clinical for patient care, Laboratory for lab tests or Support for other units. The ward picker includes active clinical departments only. The service type determines the eligible departments. Each room has a category and a bed capacity of 1 to 50, initially 4. Bed numbers are labels. All beds count toward capacity, including those under maintenance. Move beds before lowering capacity below the current count.
 
-While the hosted installation is on 113, custom capacity and department type are stored locally per browser profile and site. The app infers the initial department type from its name and code, with Clinical as the fallback. Check the type for ambiguous names. Clearing site data resets these settings. The app checks available space again at save time. Concurrent users require the database guard in [115](supabase/migrations/115_hospital_setup.sql). Hosted deployment is separate. Local settings do not automatically migrate to shared columns.
+Staging stores room capacity and department type in the shared columns from [115](supabase/migrations/115_hospital_setup.sql). Review inferred department types and earlier browser settings when upgrading an older installation. The database checks capacity when staff add or move beds.
 
 ## Input validation
 
@@ -45,7 +49,7 @@ The web build uses packaged CanvasKit and local PDF fonts. The disconnected prev
 
 ## Staff login and installation
 
-Migrations 100 through 113 are present on the designated staging project. The [114 validation migration](supabase/migrations/114_input_validation.sql), [115 hospital setup migration](supabase/migrations/115_hospital_setup.sql), [116 workspace validation migration](supabase/migrations/116_workspace_validation.sql), [117 workflow consistency migration](supabase/migrations/117_workflow_consistency.sql) and updated staff functions are separate deployment steps. See the [upgrade instructions](supabase/RUN_ORDER.md#114_input_validationsql). Do not replay the fresh-install SQL or the optional foreign-key cleanup. See [the run order](supabase/RUN_ORDER.md) for a separate installation.
+The designated staging database is at revision 126. The [earlier deployment report](Documents/findings%20solutions/Done%20work/Deployment.md) records the installed changes and existing foreign keys. Do not replay fresh-install SQL or the optional foreign-key cleanup on this project. See [the run order](supabase/RUN_ORDER.md) for a separate installation.
 
 In Data API settings expose security, hospital, patient, clinical, laboratory, finance and common. Keep the migration grants. In Auth settings enable email and password login, disable public signups, require at least eight characters and keep throttling enabled. The temporary credential expires in 72 hours and requires first-login setup.
 
@@ -89,13 +93,13 @@ flutter test --no-pub --reporter expanded
 flutter build web --release --no-pub
 ```
 
-Database tests apply all seventeen migrations to disposable PGlite storage. A minimal Auth/Storage catalog exercises RLS; no real Supabase project is contacted. Coverage includes patient intake, queue/admission rules, bed collisions, assignment revocation, clinical immutability, allergy recording, separate lab verification, critical escalation, exact cash amounts, advances, audit privacy, and private file policies. Edge tests mock network responses. Flutter tests cover all role layouts on phone/desktop, report pagination and failure gating, retry identity, date validation, and stale responses.
+The database tests use disposable PGlite storage and a minimal Auth and Storage catalog. Run `npm run test:db` for the full workflow suite, including upgrades, identity, reviewed invoices, corrections and clinical procedures. Edge tests mock network responses. Flutter tests cover role layouts, verification, identity refresh, date validation and stale responses. The [retest record](Documents/findings%20solutions/Done%20work/11-retest-plan.md) lists the current browser, PostgreSQL and print checks.
 
 Real concurrent requests, Supabase Auth/Storage/PostgREST behavior, printing and backups still require staging acceptance. See [the implementation plan](docs/IMPLEMENTATION_PLAN.md) for completed scope and the remaining database/staging acceptance gates.
 
-## Database hardening (15 December 2026)
+## Database hardening
 
-The local migration set implements the approved database decisions. [F01-F22 fix/test mapping](docs/DATABASE_FIXES.md) records regression coverage; [schema_contract.json](docs/schema_contract.json) and [SCHEMA_CONSTRAINTS.json](docs/SCHEMA_CONSTRAINTS.json) describe all 33 tables (the prior 31 plus restricted clinical history and yearly MR counters), including 89 RESTRICT foreign keys. Hosted staging preserves its pre-existing foreign keys. The [current verification](docs/VERIFICATION_2026-12-21.md) explains the counts.
+The [earlier database fix map](docs/DATABASE_FIXES.md) records the December hardening work. At local revision 126, [schema_contract.json](docs/schema_contract.json) and [SCHEMA_CONSTRAINTS.json](docs/SCHEMA_CONSTRAINTS.json) describe 39 application tables and 119 RESTRICT foreign keys. The [revision 123 deployment](Documents/findings%20solutions/Done%20work/Deployment.md) documents the inherited foreign keys on staging.
 
 Receptionist and Billing may both collect cash. Inpatient encounters are created by a doctor's admission approval on an OPD/emergency visit; reception then reserves and occupies a bed. Bed charges use actual occupancy, one maximum rate per patient per Karachi calendar day, including the discharge day. Reserved time is free. A day's charge becomes invoiceable after Karachi midnight, when its maximum across transfers/readmissions is final; discharge-day settlement can therefore require next-day billing.
 

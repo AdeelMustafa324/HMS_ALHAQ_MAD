@@ -125,6 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             _roleButton(role.value, role.label),
                           const Divider(),
                           _roleButton('verifier', 'Laboratory verifier'),
+                          _roleButton('hamza.rauf', 'Second billing staff'),
                           _roleButton('relief', 'Relief nurse'),
                         ] else ...[
                           const Text(

@@ -1,3 +1,4 @@
+import {reviewedInvoice} from './local_database.mjs';
 import {verifyRestore} from './test_restore.mjs';
 import {testOnboarding} from './test_onboarding.mjs';
 import {testDuplicates} from './test_duplicates.mjs';
@@ -6,7 +7,7 @@ process.on('uncaughtException',e=>{console.error(e.message,e.where??'',e.stack?.
 import {runRegressionTests} from './audit_database.mjs';
 import {testCompletion} from './test_completion.mjs';
 
-import {installLocalSchema} from './local_database.mjs';
+import {installLocalSchema,reviewedResult} from './local_database.mjs';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 const db=await PGlite.create();
@@ -17,8 +18,8 @@ async function as(role){await db.query(`select set_config('request.jwt.claim.sub
 async function command(role,schema,action,payload={},request){await as(role);const r=await db.query(`select ${schema}.hms_command($1,$2::jsonb) as result`,[action,JSON.stringify({...(action==='approve_admission'?{reason:'Synthetic admission',expected_ward_type:'general',admission_urgency:'routine'}:{}),request_id:request??`test-${++serial}`,...payload})]);return r.rows[0].result.id;}
 async function rejects(role,schema,action,payload,pattern){await assert.rejects(()=>command(role,schema,action,payload),pattern);}
 try{
- await installLocalSchema(db);
- await testDuplicates(db);
+ // The historical cleanup has a fixed pre-118 inventory. Exercise it at that revision.
+ await installLocalSchema(db,{before118:testDuplicates});
  await db.exec('begin');
  await db.query(`insert into hospital.departments(id,name,code,status)values($1,'Test department','TEST','active')`,[dept]);
  for(const [role,id] of Object.entries(ids)){
@@ -119,9 +120,10 @@ try{
  const specimen=await command('lab','laboratory','collect_specimen',{id:item,barcode:'TEST-ONLY',specimen_type:'test'});await command('lab','laboratory','receive_specimen',{id:specimen});
  const report=await command('lab','laboratory','save_result_draft',{specimen_id:specimen});await command('lab','laboratory','save_result_value',{result_id:report,component_code:'A',value:'25'});
  await rejects('lab','laboratory','verify_result',{id:report},/another/i);
- await command('lab2','laboratory','verify_result',{id:report});await command('lab2','laboratory','release_result',{id:report});
+ await as('lab2');
+ await command('lab2','laboratory','verify_result',await reviewedResult(db,report));await command('lab2','laboratory','release_result',{id:report});
  await rejects('lab','laboratory','save_result_value',{result_id:report,component_code:'A',value:'1'},/draft/i);
- const invoice=await command('billing','finance','create_invoice',{encounter_id:ipd});await command('billing','finance','add_charge',{id:item,invoice_id:invoice});await command('billing','finance','issue_invoice',{id:invoice});
+ const invoice=await command('billing','finance','create_invoice',{encounter_id:ipd});await command('billing','finance','add_charge',{id:item,invoice_id:invoice});await command('billing','finance','issue_invoice',await reviewedInvoice(db,invoice));
  const receipt=await command('receptionist','finance','record_payment',{patient_id:patient,amount:'300'});assert.equal((await db.query('select amount from finance.payment_allocations where payment_id=$1',[receipt])).rows[0].amount,'300.00');
  await rejects('receptionist','finance','allocate_payment',{id:receipt,invoice_id:invoice,amount:'1'},/exceeds/i);
  await rejects('billing','finance','set_discount',{id:item,discount:'1'},/draft/i);
@@ -138,7 +140,7 @@ try{
  await rejects('nurse2','clinical','record_allergy',{encounter_id:ipd,allergen:'Denied'},/assignment/);
  // Private clinical and message content cannot leak through the admin audit log.
  await command('nurse','common','send_staff_message',{recipient_id:ids.doctor,message:'PRIVATE_MESSAGE_FIXTURE'});
- await command('doctor','clinical','save_note',{encounter_id:ipd,note_type:'progress',content:'PRIVATE_NOTE_FIXTURE'});
+ const progressNote=await command('doctor','clinical','save_note',{encounter_id:ipd,note_type:'progress',content:'PRIVATE_NOTE_FIXTURE'});
  await as('admin');
  const audits=(await db.query('select changes from security.audit_logs')).rows;
  assert.ok(audits.some(r=>r.changes.content_redacted===true));
@@ -161,7 +163,7 @@ try{
  await command('nurse','clinical','sign_note',{id:handover});
  await as('nurse2');assert.equal((await db.query('select id from patient.encounters where id=$1',[ipd])).rows.length,1);
  await command('nurse2','clinical','accept_handover',{id:handover});
- await command('head_nurse','patient','assign_nurse',{id:ipd,nurse_id:ids.nurse,reason:'New assignment'});
+ await command('head_nurse','patient','assign_nurse',{id:ipd,nurse_id:ids.nurse,expected_nurse_id:ids.nurse2,reason:'New assignment'});
  await as('nurse2');assert.equal((await db.query('select id from patient.encounters where id=$1',[ipd])).rows.length,0);
  await rejects('nurse2','clinical','accept_handover',{id:handover},/assignment/);
  await rejects('nurse','clinical','save_note',{encounter_id:ipd,note_type:'handover',content:'Invalid recipient',recipient_id:ids.billing},/required role/);
@@ -182,7 +184,7 @@ try{
  await command('doctor','clinical','sign_order',{id:secondOrder});await command('nurse','clinical','complete_task',{id:secondItem});
  const secondInvoice=await command('billing','finance','create_invoice',{encounter_id:ipd});
  await command('billing','finance','add_charge',{id:secondItem,invoice_id:secondInvoice});
- await command('billing','finance','issue_invoice',{id:secondInvoice});
+ await command('billing','finance','issue_invoice',await reviewedInvoice(db,secondInvoice));
  assert.equal((await db.query('select due from finance.invoice_dues where id=$1',[secondInvoice])).rows[0].due,'0.00');
  assert.equal((await db.query('select sum(amount) as amount from finance.payment_allocations where payment_id=$1',[advance])).rows[0].amount,'700.00');
 
@@ -193,7 +195,7 @@ try{
  await command('doctor','clinical','sign_order',{id:fractionalOrder});await command('nurse','clinical','complete_task',{id:fractionalItem});
  const fractionalInvoice=await command('billing','finance','create_invoice',{encounter_id:ipd});
  await command('billing','finance','add_charge',{id:fractionalItem,invoice_id:fractionalInvoice});
- await command('billing','finance','issue_invoice',{id:fractionalInvoice});
+ await command('billing','finance','issue_invoice',await reviewedInvoice(db,fractionalInvoice));
  const fractionalDues=(await db.query('select total,due from finance.invoice_dues where id=$1',[fractionalInvoice])).rows[0];
  assert.equal(fractionalDues.total,'166.67');assert.equal(fractionalDues.due,'0.00');
  // Exercise the actual storage policy SQL against a minimal Storage catalog.
@@ -211,7 +213,10 @@ try{
  await testCompletion({db,command,rejects,as,ids,dept,patient,visit,ipd,ward,service,report});
  // Closed visits still allow authors to sign a linked correction.
  const summary=await command('doctor','clinical','save_note',{encounter_id:ipd,note_type:'discharge_summary',content:'Synthetic discharge'});
- await command('doctor','clinical','sign_note',{id:summary});await command('doctor','patient','discharge',{id:ipd});
+ await command('doctor','clinical','sign_note',{id:summary});
+ await rejects('doctor','patient','discharge',{id:ipd},/Unsigned notes/);
+ await command('doctor','clinical','sign_note',{id:progressNote});
+ await command('doctor','patient','discharge',{id:ipd});
  const correction=await command('doctor','clinical','amend_note',{id:summary,content:'Corrected discharge',reason:'Correction fixture'});
  await command('doctor','clinical','sign_note',{id:correction});
  await rejects('doctor','clinical','save_note',{encounter_id:ipd,note_type:'progress',content:'New note after closure'},/closed/);

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {ensureAdmin} from './initial_admin.mjs';
-import {accounts,persist,generate,signIn,service,read,staff,command,logout} from './staging.mjs';
+import {fixtureUsername,accounts,persist,generate,signIn,service,read,staff,command,logout} from './staging.mjs';
 if(!process.argv.includes('--provision-synthetic'))throw Error('Use --provision-synthetic only on the empty HMS test project.');
 const server=service();
 async function onboard(role,body,admin){
- const name='hms.'+role;
+ const name=accounts[role]&&!accounts[role].pending?fixtureUsername(role):'hms.'+role;
  if(!accounts[role]){
    const issued=admin ? await staff(admin,'create-staff',{username:'setup.'+role,...body}) : await ensureAdmin(server);
    if(!issued)throw Error('Existing administrator detected. No password or account was changed.');

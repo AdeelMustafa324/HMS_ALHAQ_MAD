@@ -1,8 +1,8 @@
 import {openBrowser,button,enter,field,signInPage} from './web_roles.mjs';
-import {sessions,read,accounts} from './staging.mjs';
+import {fixtureUsername,sessions,read,accounts} from './staging.mjs';
 import assert from 'node:assert/strict';
 if(!process.argv.includes('--synthetic'))throw Error('Explicit --synthetic flag required.');
-assert.equal(accounts.receptionist.username,'hms.receptionist');
+fixtureUsername('receptionist');
 const name='DEMO Browser Registration';
 const lookup=()=>sessions(['receptionist'],db=>read(db.receptionist,'patient','patients','id,mr_number',{full_name:name}));
 const browser=await openBrowser();

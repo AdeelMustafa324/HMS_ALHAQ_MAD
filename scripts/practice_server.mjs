@@ -8,14 +8,22 @@ import {installLocalSchema,upgradePractice} from './local_database.mjs';
 import {seedPractice,logins} from './practice_data.mjs';
 import {sendWebAsset} from './web_assets.mjs';
 
-const root=await realpath('build/practice-web');
+// Browser acceptance uses a separate loopback origin and a disposable in-memory database.
+const ephemeral=process.argv.includes('--ephemeral');
+const root=await realpath(ephemeral?'build/care-web':'build/practice-web');
 const home=resolve('.hms-practice');
 const folder=join(home,'database');
-const host='127.0.0.1', port=5238, origin='http://'+host+':'+port;
+const host='127.0.0.1', port=ephemeral?5244:5238, origin='http://'+host+':'+port;
 const schemas=new Set(['security','hospital','patient','clinical','laboratory','finance','common']);
 const sessions=new Map(), downloads=new Map();
 let db;
 async function openPractice(){
+  if(ephemeral){
+    const fresh=await PGlite.create();
+    await installLocalSchema(fresh);
+    await seedPractice(fresh);
+    return fresh;
+  }
   await mkdir(home,{recursive:true});
   const existing=await stat(folder).catch(e=>{if(e.code!=='ENOENT') throw e;});
   if(!existing){
@@ -177,6 +185,12 @@ server.listen(port,host,async()=>{
     db=await openPractice();
     console.log('HMS local practice ready at '+origin+'/');
   }catch(e){console.error(e.message,e.cause?.message);server.close();process.exitCode=1}
+});
+if(ephemeral)process.stdin.on('data',async data=>{
+  if(data.toString().trim()==='stop'){
+    server.close(async()=>{await db?.close();process.stdin.pause();});
+    server.closeAllConnections();
+  }
 });
 for(const signal of ['SIGINT','SIGTERM']){
   process.once(signal,()=>server.close(async()=>{await db?.close()}));

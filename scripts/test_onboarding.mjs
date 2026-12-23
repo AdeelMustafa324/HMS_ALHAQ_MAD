@@ -11,7 +11,7 @@ export async function testOnboarding(db,ids,as){
  await create();
  await db.query('insert into auth.sessions values($1,$2)',[session,id]);
  const tables=(await db.query("select schemaname,tablename from pg_tables where schemaname in ('security','hospital','patient','clinical','laboratory','finance','common')")).rows;
- assert.equal(tables.length,33);
+ assert.equal(tables.length,39);
  for(const state of [meta,{must_change_password:false,one_time_password_expires_at:'2000-01-01T00:00:00Z'}]){
   await db.query('update auth.users set raw_app_meta_data=$1 where id=$2',[state,ids.admin]);
   await as('admin');
@@ -48,5 +48,5 @@ export async function testOnboarding(db,ids,as){
  assert.equal((await db.query('select count(*)::int n from auth.sessions where user_id=$1',[id])).rows[0].n,0);
  await assert.rejects(db.query("update security.profiles set status='inactive' where id=$1",[ids.admin]),/one active administrator/);
  console.log('PASS inactive session cannot revive, password change invalidates sessions and final admin protected');
- console.log('PASS atomic Auth/profile rollback, session revocation, audit and all 33 table gates');
+ console.log('PASS atomic Auth/profile rollback, session revocation, audit and all 39 table gates');
 }

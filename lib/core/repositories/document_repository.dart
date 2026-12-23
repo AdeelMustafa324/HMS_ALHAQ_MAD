@@ -110,8 +110,8 @@ class DocumentRepository {
     } on Exception {
       // A lost response can follow a commit. Reuse the exact request and path.
     }
-    return AppFailure(
-      'File uploaded. Retry confirmation here without uploading again. If the problem persists, give the administrator this file path: ${payload['file_path']}',
+    return const AppFailure(
+      'File uploaded. Retry confirmation here without uploading again. If this continues, contact your administrator.',
     );
   }
 
@@ -220,10 +220,33 @@ class DocumentRepository {
 
   Future<AppResult<String>> signedUrl(HmsRecord document) async {
     try {
+      // Recheck row access and resolve the file on every open, including retries.
+      final response = await gateway.list(
+        'common',
+        'patient_documents',
+        filters: {
+          'id': document.id,
+          'encounter_id': document.text('encounter_id'),
+        },
+      );
+      if (response is! AppSuccess<List<HmsRecord>> ||
+          response.data.length != 1 ||
+          response.data.single.id != document.id ||
+          response.data.single.text('encounter_id') !=
+              document.text('encounter_id') ||
+          response.data.single.text('lab_result_id') !=
+              document.text('lab_result_id') ||
+          response.data.single.text('order_item_id') !=
+              document.text('order_item_id') ||
+          response.data.single.text('file_path').isEmpty) {
+        return const AppFailure(
+          'This document is unavailable. Check your access and retry.',
+        );
+      }
       return AppSuccess(
         await supabaseClient.storage
             .from('patient-documents')
-            .createSignedUrl(document.text('file_path'), 60),
+            .createSignedUrl(response.data.single.text('file_path'), 60),
       );
     } on Exception catch (error) {
       return AppFailure(

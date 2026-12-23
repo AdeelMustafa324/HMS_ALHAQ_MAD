@@ -1,6 +1,6 @@
 // Verify the web print path with a synthetic record. Stop at the PDF blob in headless Chrome.
 import {openBrowser,button,enter,signInPage} from './web_roles.mjs';
-import {accounts} from './staging.mjs';
+import {fixtureUsername} from './staging.mjs';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 if(!process.argv.includes('--synthetic'))throw Error('Explicit --synthetic flag required.');
@@ -16,7 +16,7 @@ const browser=await openBrowser();
 mkdirSync('build/print_samples',{recursive:true});
 try{
  for(const [role,title,kind,ids] of cases){
-   assert.equal(accounts[role].username,'hms.'+role);
+   fixtureUsername(role);
    const page=await browser.newPage({viewport:{width:1640,height:1300}});
    page.setDefaultTimeout(18000);
    let phase='login';

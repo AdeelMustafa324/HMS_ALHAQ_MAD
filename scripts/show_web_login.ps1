@@ -10,9 +10,18 @@ if (!(Test-Path -LiteralPath $path)) {throw 'Synthetic logins are unavailable on
 $sealed=ConvertTo-SecureString ([IO.File]::ReadAllText($path))
 $accounts=[System.Net.NetworkCredential]::new('', $sealed).Password | ConvertFrom-Json
 $roles=[ordered]@{admin='Administrator';receptionist='Receptionist';doctor='Doctor';nurse='Nurse';head_nurse='Head nurse';lab='Laboratory';billing='Billing';verifier='Second laboratory verifier';relief='Relief nurse'}
+$primary=@($roles.Keys)
+foreach($item in $accounts.PSObject.Properties) {
+    if (!$roles.Contains($item.Name) -and $item.Value.full_name) {
+        $roles[$item.Name]="$($item.Value.full_name)  ($($item.Value.username))"
+    }
+}
 foreach($name in $roles.Keys) {
     $entry=$accounts.$name
-    if (!$entry -or $entry.pending -or $entry.username -ne "hms.$name" -or !$entry.password) {throw "Account unavailable for $name."}
+    $roleName=if ($name -eq 'verifier') {'lab'} elseif ($name -eq 'relief') {'nurse'} else {$name}
+    $named=$entry.username -cmatch '^hms\.(admin|receptionist|head_nurse|doctor|lab|billing|nurse)\.([a-z][a-z0-9_-]*)$' -and
+        (($name -in $primary -and $Matches[1] -eq $roleName) -or ($name -notin $primary -and $Matches[2] -eq $name))
+    if (!$entry -or $entry.pending -or (!$named -and $entry.username -ne "hms.$name") -or !$entry.password) {throw "Account unavailable for $name."}
 }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -60,7 +69,7 @@ try {
             $selector.SelectedItem=$roles[$name]
             if ($userBox.Text -ne $accounts.$name.username -or $passBox.Text -cne $accounts.$name.password -or !$passBox.UseSystemPasswordChar) {throw 'Account selector validation failed.'}
         }
-        Write-Output 'PASS all 9 account selections with passwords masked'
+        Write-Output "PASS all $($roles.Count) account selections with passwords masked"
     } else {
         $selector.SelectedItem=$roles[$Role]
         [void]$form.ShowDialog()

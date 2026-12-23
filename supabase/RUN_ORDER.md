@@ -1,10 +1,10 @@
 # SQL Editor run order — fresh staff-only database
 
-For a fresh project, use migration files 100 through 117 in numeric order. The synthetic project already had 100 through 108 installed. During the 21 December web build, 109 through 113 were applied individually after inspection. Do not replay these files on that project. See the [staging verification](../docs/VERIFICATION_2026-12-21.md) and [post-migration checks](../docs/POST_MIGRATION_CHECK.sql).
+For a fresh project, use migration files 100 through 126 in numeric order. The [designated staging project](../Documents/findings%20solutions/Done%20work/Deployment.md) reached 123 on 23 December 2026 and [126 on 24 December](../Documents/findings%20solutions/Done%20work/Deployment-126.md). Do not replay earlier migrations on that project. Check [installed objects](../docs/POST_MIGRATION_CHECK.sql) and [staging access](../docs/WEB_STAGING_CHECK.sql) before any further upgrade.
 
-There are **33 application tables**: the original 31 including earlier extensions, plus the explicitly requested restricted clinical history and a yearly MR counter. The exported [schema contract](../docs/schema_contract.json) covers every column and all **89 foreign keys**: the 72 original relationships, 10 earlier extension relationships, and 7 new relationships. All FK deletion actions are RESTRICT. [SCHEMA_CONSTRAINTS.json](../docs/SCHEMA_CONSTRAINTS.json) records the actual locally installed constraints.
+At 126, the [schema contract](../docs/schema_contract.json) covers **39 application tables** and **119 foreign keys**. [SCHEMA_CONSTRAINTS.json](../docs/SCHEMA_CONSTRAINTS.json) records the locally installed constraints. For a comparison at 123, set the target in the catalog check to 123 and stop at the 123 boundary in the orphan check. The foreign key reference includes nine relationships introduced after 123.
 
-Do not bootstrap staff, invoke commands or expose schemas until **all seventeen migrations** have committed. Functions in earlier files intentionally call helpers installed by 108. Each file uses a transaction. This set targets an empty application database; it is not an incremental upgrade script. [Orphan diagnostics](../docs/DATABASE_ORPHAN_CHECK.sql) are read-only preparation for a possible future incremental migration, not permission to delete invalid data.
+For a new installation, wait for all 24 transactions to commit before provisioning staff or exposing schemas. Earlier files call helpers installed by 108. For an existing project, check the installed versions and run only the missing migrations. The [orphan diagnostics](../docs/DATABASE_ORPHAN_CHECK.sql) are read-only.
 
 ## 100_new_schema_contract.sql
 
@@ -179,7 +179,7 @@ select has_function_privilege('authenticated','security.failed_setup(uuid)','exe
 
 ## 114_input_validation.sql
 
-On an existing installation through 113, start with [114](migrations/114_input_validation.sql). It checks new form submissions at the command dispatcher and new or changed staff fields during provisioning. Existing records are left in place. The migration preserves the public RPC signatures and revokes application access to the private functions. Run the [read-only catalog checks](../docs/POST_MIGRATION_CHECK.sql) after 116. The updated catalog checks require 116.
+On an existing installation through 113, start with [114](migrations/114_input_validation.sql). It checks new form submissions at the command dispatcher and new or changed staff fields during provisioning. Existing records are left in place. The migration preserves the public RPC signatures and revokes application access to the private functions. Run the current [read-only catalog checks](../docs/POST_MIGRATION_CHECK.sql) after 123.
 
 The matching staff function changes are in `create-staff`, `rename-staff`, `change-own-password` and `complete-first-login`, with the shared `_shared/admin_auth.ts` helper. Redeploy the staff functions together to use the same shared validation. The Flutter web build does not deploy SQL or functions.
 
@@ -200,4 +200,31 @@ The local restore suite exercises the new migration in a disposable database. It
 
 Apply [117](migrations/117_workflow_consistency.sql) once after 116. It guards department changes, checks patient appointment conflicts across doctors and verifies consultation recipients at signing. It also checks paired blood pressure values, uses a 0 to 10 pain scale and requires the last dose to fall on the entered interval. For a single dose, enter the same first and last time.
 
-Existing records remain unchanged. Run `npm run test:restore` to verify the migration locally. The practice server upgrades its local version 116 database on the next start. Rebuild the practice client with `npm run practice:build` for the updated form checks.
+Existing records remain unchanged by 117. The practice server upgrades an existing 116 database in sequence on startup.
+
+## 118 and 119 · Reception, care transitions, placement and nursing
+
+1. On an installation through 117, take a restorable backup and rehearse on a copy. Run the [read-only conflict and historical work report](../docs/CARE_UPGRADE_CHECK.sql). Resolve duplicate tickets, admissions or active bed claims with the responsible staff before proceeding. The migration stops on these three conflicts. It never chooses which record to keep.
+2. Review existing work with clinical owners. Historical signed consultation requests become requested or accepted based on their recorded acceptance. A withdrawn latest triage assessment on a current visit is flagged for review. Corrected medication outcomes will appear for retrospective review. Cancel and rebuild any old draft nursing amendment that lost a planned time. Review historical follow-up dispositions separately because they contain no reliable requested date. Existing closed visits are preserved.
+3. During the upgrade, pause old clients and apply [118](migrations/118_care_transitions.sql) then [119](migrations/119_care_worklists.sql). An interrupted run after 118 should resume from 119 after checking the installed objects. Each migration commits separately.
+4. Continue through 120 before running the laboratory and notification checks. Keep older clients paused until the matching database and Flutter revisions are ready.
+
+For local verification use `npm run test:db` and `npm run test:restore`. The separate local practice client uses `npm run practice:build`. Its server upgrades stored practice records on the next start. To test only disposable records, run `npm run care:build` followed by `npm run test:workflows:web`. The test runner starts and stops a temporary server on port 5244 for each suite.
+
+## 120 · Ward assignment
+
+Apply [120](migrations/120_ward_assignment.sql) after 119. The matching head nurse form sends the previous nurse in `expected_nurse_id`. An empty value means the placement was unassigned when opened. A stale form must refresh before replacing a nurse. The existing ward membership and outgoing draft checks still apply.
+
+## 121–123 · Laboratory and notifications
+
+1. On a restorable copy at revision 120, run the [read-only upgrade report](../docs/RESULT_UPGRADE_CHECK.sql). Its nine counts can overlap. Review verified reports awaiting release, incomplete definitions, previous rejections, existing follow-up decisions, outstanding critical alerts and older notices with no unique source.
+2. Apply [121](migrations/121_result_verification.sql) for revision checks and replacement specimens, [122](migrations/122_result_followup.sql) for report history and assigned work, then [123](migrations/123_notification_work.sql) for task links and critical warnings. Check the installed revision after any interruption. Each migration commits separately.
+3. Review historical repeat and follow-up decisions in **Result follow-up**. Assign an eligible doctor and due time. Check the laboratory pending list for earlier rejections. Confirm that critical alerts reach current staff and that older ambiguous notices offer no direct action. Verify the escalation schedule separately.
+4. Run the [post-migration checks](../docs/POST_MIGRATION_CHECK.sql) with target 123. Check all 19 results and rehearse the [laboratory](../Documents/findings%20solutions/Done%20work/05-laboratory.md) and [notification](../Documents/findings%20solutions/Done%20work/06-notifications.md) workflows with the matching Flutter build and test accounts. If rehearsal fails, restore the copy and its matching client before retrying.
+
+## 124–126 · Identity, procedures and billing
+
+1. Rehearse on a restorable copy at 123. Run the [upgrade inventory](../docs/BILLING_UPGRADE_CHECK.sql) as the owner. Review exceptions, retain historical references and compare issued totals, payments and allocations before and after. Two eligible Billing accounts are needed to complete approvals. Confirm the [proposed billing rules](../Documents/findings%20solutions/Done%20work/07-billing.md) and procedure scope with service owners.
+2. Pause writes. Apply [124](migrations/124_patient_identity.sql) for staff search, identity and document lists, [125](migrations/125_doctor_procedures.sql) for order checks and procedures, then [126](migrations/126_billing_workflows.sql) for numbering, tariffs, settlement and reviews. Each file commits separately. Inspect installed objects after any interruption. Do not replay committed steps.
+3. Run the [catalog check](../docs/POST_MIGRATION_CHECK.sql) with target 126, the [orphan check](../docs/DATABASE_ORPHAN_CHECK.sql), [billing reconciliation](../docs/BILLING_RECONCILIATION.sql) and [web checks](../docs/WEB_STAGING_CHECK.sql). Compare inherited constraints separately. Review any older multiple visit fees before issuing drafts. Preserve historical prices and names of original printed references.
+4. Test the matching client with separate staff sessions. Check a patient correction during order signing, an expired document link, an edited draft during issue, a second-person refund and the resulting PDFs. Older builds lack the required invoice revision and total. Keep old clients offline during cutover. On failure, restore the rehearsed backup and its matching client together.

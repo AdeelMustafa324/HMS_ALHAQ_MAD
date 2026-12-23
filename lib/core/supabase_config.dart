@@ -4,7 +4,8 @@ abstract final class SupabaseConfig {
   static const key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
   static const schemaVersion = String.fromEnvironment('HMS_SCHEMA_VERSION');
   static const practice =
-      bool.fromEnvironment('HMS_PRACTICE') && url == 'http://127.0.0.1:5238';
+      bool.fromEnvironment('HMS_PRACTICE') &&
+      (url == 'http://127.0.0.1:5238' || url == 'http://127.0.0.1:5244');
   static const isConfigured =
       url != '' && key != '' && schemaVersion == 'staff_v2';
 

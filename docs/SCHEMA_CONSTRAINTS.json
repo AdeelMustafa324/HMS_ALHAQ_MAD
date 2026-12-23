@@ -121,6 +121,12 @@
   },
   {
     "table": "clinical.clinical_order_items",
+    "name": "clinical_order_items_previous_item_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (previous_item_id) REFERENCES clinical.clinical_order_items(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "clinical.clinical_order_items",
     "name": "clinical_order_items_service_id_fk",
     "type": "f",
     "definition": "FOREIGN KEY (service_id) REFERENCES hospital.services(id) ON DELETE RESTRICT"
@@ -171,7 +177,7 @@
     "table": "clinical.clinical_orders",
     "name": "clinical_orders_hms_check",
     "type": "c",
-    "definition": "CHECK (((order_type = ANY (ARRAY['lab'::text, 'medication'::text, 'nursing_task'::text])) AND (status = ANY (ARRAY['draft'::text, 'signed'::text, 'in_progress'::text, 'completed'::text, 'cancelled'::text])) AND (priority = ANY (ARRAY['routine'::text, 'urgent'::text, 'stat'::text]))))"
+    "definition": "CHECK (((order_type = ANY (ARRAY['lab'::text, 'medication'::text, 'nursing_task'::text, 'procedure'::text])) AND (status = ANY (ARRAY['draft'::text, 'signed'::text, 'in_progress'::text, 'completed'::text, 'cancelled'::text])) AND (priority = ANY (ARRAY['routine'::text, 'urgent'::text, 'stat'::text]))))"
   },
   {
     "table": "clinical.clinical_orders",
@@ -244,6 +250,132 @@
     "name": "stop_provenance",
     "type": "c",
     "definition": "CHECK ((((stopped_by IS NULL) AND (stopped_at IS NULL) AND (stop_reason IS NULL)) OR ((stopped_by IS NOT NULL) AND (stopped_at IS NOT NULL) AND (NULLIF(TRIM(BOTH FROM stop_reason), ''::text) IS NOT NULL))))"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL id"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_pkey",
+    "type": "p",
+    "definition": "PRIMARY KEY (id)"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_replacement_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (replacement_id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_replacement_id_key",
+    "type": "u",
+    "definition": "UNIQUE (replacement_id)"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_reply_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (reply_id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_reply_id_key",
+    "type": "u",
+    "definition": "UNIQUE (reply_id)"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_status_check",
+    "type": "c",
+    "definition": "CHECK ((status = ANY (ARRAY['requested'::text, 'accepted'::text, 'declined'::text, 'replied'::text, 'closed'::text, 'reassigned'::text])))"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_status_not_null",
+    "type": "n",
+    "definition": "NOT NULL status"
+  },
+  {
+    "table": "clinical.consultations",
+    "name": "consultations_updated_at_not_null",
+    "type": "n",
+    "definition": "NOT NULL updated_at"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_check",
+    "type": "c",
+    "definition": "CHECK (\nCASE\n    WHEN (outcome = 'given'::text) THEN ((NULLIF(btrim(dose), ''::text) IS NOT NULL) AND (administered_at IS NOT NULL) AND isfinite(administered_at) AND (administered_at <= reviewed_at))\n    ELSE ((dose IS NULL) AND (administered_at IS NULL))\nEND)"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (id) REFERENCES clinical.medication_administrations(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL id"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_outcome_check",
+    "type": "c",
+    "definition": "CHECK ((outcome = ANY (ARRAY['given'::text, 'held'::text, 'refused'::text, 'missed'::text])))"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_outcome_not_null",
+    "type": "n",
+    "definition": "NOT NULL outcome"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_pkey",
+    "type": "p",
+    "definition": "PRIMARY KEY (id)"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_reason_check",
+    "type": "c",
+    "definition": "CHECK ((btrim(reason) <> ''::text))"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_reason_not_null",
+    "type": "n",
+    "definition": "NOT NULL reason"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_reviewed_at_not_null",
+    "type": "n",
+    "definition": "NOT NULL reviewed_at"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_reviewed_by_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (reviewed_by) REFERENCES security.profiles(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "clinical.dose_resolutions",
+    "name": "dose_resolutions_reviewed_by_not_null",
+    "type": "n",
+    "definition": "NOT NULL reviewed_by"
   },
   {
     "table": "clinical.encounter_history",
@@ -523,6 +655,12 @@
   },
   {
     "table": "clinical.vital_signs",
+    "name": "vital_signs_entry_sequence_not_null",
+    "type": "n",
+    "definition": "NOT NULL entry_sequence"
+  },
+  {
+    "table": "clinical.vital_signs",
     "name": "vital_signs_id_not_null",
     "type": "n",
     "definition": "NOT NULL id"
@@ -615,7 +753,13 @@
     "table": "common.notifications",
     "name": "notification_kind",
     "type": "c",
-    "definition": "CHECK ((type = ANY (ARRAY['result_released'::text, 'critical_result'::text, 'consult_request'::text, 'handover'::text, 'admission_approved'::text, 'critical_escalated'::text, 'staff_message'::text])))"
+    "definition": "CHECK ((type = ANY (ARRAY['result_released'::text, 'critical_result'::text, 'consult_request'::text, 'handover'::text, 'admission_approved'::text, 'critical_escalated'::text, 'staff_message'::text, 'nurse_assignment'::text, 'follow_up'::text, 'dose_review'::text, 'specimen_recollection'::text, 'result_followup'::text])))"
+  },
+  {
+    "table": "common.notifications",
+    "name": "notifications_allocation_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (allocation_id) REFERENCES patient.bed_allocations(id) ON DELETE RESTRICT"
   },
   {
     "table": "common.notifications",
@@ -625,9 +769,21 @@
   },
   {
     "table": "common.notifications",
+    "name": "notifications_dose_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (dose_id) REFERENCES clinical.medication_administrations(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "common.notifications",
     "name": "notifications_encounter_id_fk",
     "type": "f",
     "definition": "FOREIGN KEY (encounter_id) REFERENCES patient.encounters(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "common.notifications",
+    "name": "notifications_follow_up_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (follow_up_id) REFERENCES patient.follow_up_requests(id) ON DELETE RESTRICT"
   },
   {
     "table": "common.notifications",
@@ -643,15 +799,39 @@
   },
   {
     "table": "common.notifications",
+    "name": "notifications_message_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (message_id) REFERENCES common.staff_messages(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "common.notifications",
     "name": "notifications_message_not_null",
     "type": "n",
     "definition": "NOT NULL message"
   },
   {
     "table": "common.notifications",
+    "name": "notifications_note_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (note_id) REFERENCES clinical.clinical_notes(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "common.notifications",
     "name": "notifications_pkey",
     "type": "p",
     "definition": "PRIMARY KEY (id)"
+  },
+  {
+    "table": "common.notifications",
+    "name": "notifications_review_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (review_id) REFERENCES common.diagnostic_reviews(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "common.notifications",
+    "name": "notifications_specimen_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (specimen_id) REFERENCES laboratory.lab_specimens(id) ON DELETE RESTRICT"
   },
   {
     "table": "common.notifications",
@@ -670,6 +850,12 @@
     "name": "notifications_user_id_not_null",
     "type": "n",
     "definition": "NOT NULL user_id"
+  },
+  {
+    "table": "common.notifications",
+    "name": "notifications_ward_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (ward_id) REFERENCES hospital.wards(id) ON DELETE RESTRICT"
   },
   {
     "table": "common.patient_documents",
@@ -750,6 +936,102 @@
     "definition": "UNIQUE (file_path)"
   },
   {
+    "table": "common.result_followups",
+    "name": "result_followups_check",
+    "type": "c",
+    "definition": "CHECK ((((status = 'needs_assignment'::text) AND (owner_id IS NULL) AND (due_at IS NULL)) OR ((status <> 'needs_assignment'::text) AND (owner_id IS NOT NULL) AND (due_at IS NOT NULL) AND isfinite(due_at))))"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_check1",
+    "type": "c",
+    "definition": "CHECK (((status = ANY (ARRAY['needs_assignment'::text, 'pending'::text])) = (accepted_at IS NULL)))"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_check2",
+    "type": "c",
+    "definition": "CHECK (((status = ANY (ARRAY['completed'::text, 'linked'::text, 'closed'::text])) = (finished_at IS NOT NULL)))"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_check3",
+    "type": "c",
+    "definition": "CHECK (((status = 'linked'::text) = (repeat_item_id IS NOT NULL)))"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_check4",
+    "type": "c",
+    "definition": "CHECK (((status <> ALL (ARRAY['completed'::text, 'closed'::text])) OR (NULLIF(btrim(decision_reason), ''::text) IS NOT NULL)))"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (id) REFERENCES common.diagnostic_reviews(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL id"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_owner_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (owner_id) REFERENCES security.doctors(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_pkey",
+    "type": "p",
+    "definition": "PRIMARY KEY (id)"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_repeat_item_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (repeat_item_id) REFERENCES clinical.clinical_order_items(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_repeat_item_id_key",
+    "type": "u",
+    "definition": "UNIQUE (repeat_item_id)"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_revision_check",
+    "type": "c",
+    "definition": "CHECK ((revision > 0))"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_revision_not_null",
+    "type": "n",
+    "definition": "NOT NULL revision"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_status_check",
+    "type": "c",
+    "definition": "CHECK ((status = ANY (ARRAY['needs_assignment'::text, 'pending'::text, 'accepted'::text, 'completed'::text, 'linked'::text, 'closed'::text])))"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_status_not_null",
+    "type": "n",
+    "definition": "NOT NULL status"
+  },
+  {
+    "table": "common.result_followups",
+    "name": "result_followups_updated_at_not_null",
+    "type": "n",
+    "definition": "NOT NULL updated_at"
+  },
+  {
     "table": "common.staff_messages",
     "name": "staff_messages_created_at_not_null",
     "type": "n",
@@ -802,6 +1084,126 @@
     "name": "staff_messages_sender_id_not_null",
     "type": "n",
     "definition": "NOT NULL sender_id"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_check",
+    "type": "c",
+    "definition": "CHECK ((((kind = 'split'::text) AND (payment_id IS NULL) AND (amount IS NULL) AND (original_applied IS NULL)) OR ((kind <> 'split'::text) AND (payment_id IS NOT NULL) AND (amount IS NOT NULL) AND (original_applied IS NOT NULL) AND (amount > (0)::numeric) AND (amount <= original_applied) AND (original_applied < 'Infinity'::numeric))))"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_check1",
+    "type": "c",
+    "definition": "CHECK ((((kind = 'split'::text) AND (status = 'approved'::text)) = (split_invoice_id IS NOT NULL)))"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_check2",
+    "type": "c",
+    "definition": "CHECK ((((status = 'pending'::text) AND (decided_by IS NULL) AND (decided_at IS NULL) AND (decision_note IS NULL)) OR ((status <> 'pending'::text) AND (decided_by IS NOT NULL) AND (decided_by <> requested_by) AND (decided_at IS NOT NULL) AND (NULLIF(btrim(decision_note), ''::text) IS NOT NULL))))"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_decided_by_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (decided_by) REFERENCES security.profiles(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL id"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_invoice_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (invoice_id) REFERENCES finance.invoices(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_invoice_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL invoice_id"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_kind_check",
+    "type": "c",
+    "definition": "CHECK ((kind = ANY (ARRAY['split'::text, 'credit'::text, 'reversal'::text, 'refund'::text])))"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_kind_not_null",
+    "type": "n",
+    "definition": "NOT NULL kind"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_payment_id_invoice_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (payment_id, invoice_id) REFERENCES finance.payment_allocations(payment_id, invoice_id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_pkey",
+    "type": "p",
+    "definition": "PRIMARY KEY (id)"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_reason_check",
+    "type": "c",
+    "definition": "CHECK ((NULLIF(btrim(reason), ''::text) IS NOT NULL))"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_reason_not_null",
+    "type": "n",
+    "definition": "NOT NULL reason"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_requested_at_not_null",
+    "type": "n",
+    "definition": "NOT NULL requested_at"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_requested_by_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (requested_by) REFERENCES security.profiles(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_requested_by_not_null",
+    "type": "n",
+    "definition": "NOT NULL requested_by"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_split_invoice_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (split_invoice_id) REFERENCES finance.invoices(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_split_invoice_id_key",
+    "type": "u",
+    "definition": "UNIQUE (split_invoice_id)"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_status_check",
+    "type": "c",
+    "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))"
+  },
+  {
+    "table": "finance.approvals",
+    "name": "approvals_status_not_null",
+    "type": "n",
+    "definition": "NOT NULL status"
   },
   {
     "table": "finance.invoice_items",
@@ -895,6 +1297,18 @@
   },
   {
     "table": "finance.invoice_items",
+    "name": "invoice_items_price_basis_check",
+    "type": "c",
+    "definition": "CHECK ((price_basis = ANY (ARRAY['historical'::text, 'billing'::text, 'bed'::text])))"
+  },
+  {
+    "table": "finance.invoice_items",
+    "name": "invoice_items_price_basis_not_null",
+    "type": "n",
+    "definition": "NOT NULL price_basis"
+  },
+  {
+    "table": "finance.invoice_items",
     "name": "invoice_items_quantity_not_null",
     "type": "n",
     "definition": "NOT NULL quantity"
@@ -904,6 +1318,12 @@
     "name": "invoice_items_service_id_fk",
     "type": "f",
     "definition": "FOREIGN KEY (service_id) REFERENCES hospital.services(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "finance.invoice_items",
+    "name": "invoice_items_tariff_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (tariff_id) REFERENCES finance.service_tariffs(id) ON DELETE RESTRICT"
   },
   {
     "table": "finance.invoice_items",
@@ -925,9 +1345,21 @@
   },
   {
     "table": "finance.invoices",
+    "name": "invoice_abandonment",
+    "type": "c",
+    "definition": "CHECK ((((status = 'abandoned'::text) AND (abandoned_at IS NOT NULL) AND (abandoned_by IS NOT NULL) AND (NULLIF(btrim(abandon_reason), ''::text) IS NOT NULL)) OR ((status <> 'abandoned'::text) AND (abandoned_at IS NULL) AND (abandoned_by IS NULL) AND (abandon_reason IS NULL))))"
+  },
+  {
+    "table": "finance.invoices",
     "name": "invoice_issue_provenance",
     "type": "c",
-    "definition": "CHECK (((status = 'draft'::text) OR ((issued_at IS NOT NULL) AND (issued_by IS NOT NULL))))"
+    "definition": "CHECK ((((status = ANY (ARRAY['issued'::text, 'void'::text])) AND (issued_at IS NOT NULL) AND (issued_by IS NOT NULL)) OR ((status = ANY (ARRAY['draft'::text, 'abandoned'::text])) AND (issued_at IS NULL) AND (issued_by IS NULL))))"
+  },
+  {
+    "table": "finance.invoices",
+    "name": "invoices_abandoned_by_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (abandoned_by) REFERENCES security.profiles(id) ON DELETE RESTRICT"
   },
   {
     "table": "finance.invoices",
@@ -949,6 +1381,30 @@
   },
   {
     "table": "finance.invoices",
+    "name": "invoices_display_number_key",
+    "type": "u",
+    "definition": "UNIQUE (display_number)"
+  },
+  {
+    "table": "finance.invoices",
+    "name": "invoices_display_number_not_null",
+    "type": "n",
+    "definition": "NOT NULL display_number"
+  },
+  {
+    "table": "finance.invoices",
+    "name": "invoices_draft_revision_check",
+    "type": "c",
+    "definition": "CHECK ((draft_revision > 0))"
+  },
+  {
+    "table": "finance.invoices",
+    "name": "invoices_draft_revision_not_null",
+    "type": "n",
+    "definition": "NOT NULL draft_revision"
+  },
+  {
+    "table": "finance.invoices",
     "name": "invoices_encounter_id_fk",
     "type": "f",
     "definition": "FOREIGN KEY (encounter_id) REFERENCES patient.encounters(id) ON DELETE RESTRICT"
@@ -963,7 +1419,7 @@
     "table": "finance.invoices",
     "name": "invoices_hms_check",
     "type": "c",
-    "definition": "CHECK ((status = ANY (ARRAY['draft'::text, 'issued'::text, 'void'::text])))"
+    "definition": "CHECK ((status = ANY (ARRAY['draft'::text, 'issued'::text, 'void'::text, 'abandoned'::text])))"
   },
   {
     "table": "finance.invoices",
@@ -1063,6 +1519,18 @@
   },
   {
     "table": "finance.payments",
+    "name": "payments_display_number_key",
+    "type": "u",
+    "definition": "UNIQUE (display_number)"
+  },
+  {
+    "table": "finance.payments",
+    "name": "payments_display_number_not_null",
+    "type": "n",
+    "definition": "NOT NULL display_number"
+  },
+  {
+    "table": "finance.payments",
     "name": "payments_hms_check",
     "type": "c",
     "definition": "CHECK (((amount > (0)::numeric) AND (method = 'cash'::text)))"
@@ -1126,6 +1594,72 @@
     "name": "payments_received_by_not_null",
     "type": "n",
     "definition": "NOT NULL received_by"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_changed_by_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (changed_by) REFERENCES security.profiles(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_effective_from_not_null",
+    "type": "n",
+    "definition": "NOT NULL effective_from"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL id"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_pkey",
+    "type": "p",
+    "definition": "PRIMARY KEY (id)"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_price_check",
+    "type": "c",
+    "definition": "CHECK (((price >= (0)::numeric) AND (price < 'Infinity'::numeric)))"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_price_not_null",
+    "type": "n",
+    "definition": "NOT NULL price"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_service_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (service_id) REFERENCES hospital.services(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_service_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL service_id"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_service_id_version_number_key",
+    "type": "u",
+    "definition": "UNIQUE (service_id, version_number)"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_version_number_check",
+    "type": "c",
+    "definition": "CHECK ((version_number > 0))"
+  },
+  {
+    "table": "finance.service_tariffs",
+    "name": "service_tariffs_version_number_not_null",
+    "type": "n",
+    "definition": "NOT NULL version_number"
   },
   {
     "table": "hospital.beds",
@@ -1609,6 +2143,18 @@
   },
   {
     "table": "laboratory.lab_results",
+    "name": "lab_results_review_revision_check",
+    "type": "c",
+    "definition": "CHECK ((review_revision > 0))"
+  },
+  {
+    "table": "laboratory.lab_results",
+    "name": "lab_results_review_revision_not_null",
+    "type": "n",
+    "definition": "NOT NULL review_revision"
+  },
+  {
+    "table": "laboratory.lab_results",
     "name": "lab_results_specimen_id_fk",
     "type": "f",
     "definition": "FOREIGN KEY (specimen_id) REFERENCES laboratory.lab_specimens(id) ON DELETE RESTRICT"
@@ -1717,6 +2263,18 @@
   },
   {
     "table": "laboratory.lab_specimens",
+    "name": "lab_specimens_replaces_specimen_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (replaces_specimen_id) REFERENCES laboratory.lab_specimens(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "laboratory.lab_specimens",
+    "name": "lab_specimens_replaces_specimen_id_key",
+    "type": "u",
+    "definition": "UNIQUE (replaces_specimen_id)"
+  },
+  {
+    "table": "laboratory.lab_specimens",
     "name": "lab_specimens_specimen_type_not_null",
     "type": "n",
     "definition": "NOT NULL specimen_type"
@@ -1804,6 +2362,12 @@
     "name": "appointments_pkey",
     "type": "p",
     "definition": "PRIMARY KEY (id)"
+  },
+  {
+    "table": "patient.appointments",
+    "name": "appointments_revision_not_null",
+    "type": "n",
+    "definition": "NOT NULL revision"
   },
   {
     "table": "patient.appointments",
@@ -1987,6 +2551,12 @@
   },
   {
     "table": "patient.encounters",
+    "name": "encounters_intake_priority_check",
+    "type": "c",
+    "definition": "CHECK ((intake_priority = ANY (ARRAY['routine'::text, 'urgent'::text, 'emergency'::text])))"
+  },
+  {
+    "table": "patient.encounters",
     "name": "encounters_nurse_id_fk",
     "type": "f",
     "definition": "FOREIGN KEY (nurse_id) REFERENCES security.profiles(id) ON DELETE RESTRICT"
@@ -2041,6 +2611,12 @@
   },
   {
     "table": "patient.encounters",
+    "name": "encounters_triage_review_not_null",
+    "type": "n",
+    "definition": "NOT NULL triage_review"
+  },
+  {
+    "table": "patient.encounters",
     "name": "encounters_type_not_null",
     "type": "n",
     "definition": "NOT NULL type"
@@ -2050,6 +2626,90 @@
     "name": "queue_coherence",
     "type": "c",
     "definition": "CHECK (((queue_status IS NULL) OR ((queue_date IS NOT NULL) AND (queued_at IS NOT NULL) AND ((doctor_id IS NULL) OR (token_number > 0)))))"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_appointment_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (appointment_id) REFERENCES patient.appointments(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_appointment_id_key",
+    "type": "u",
+    "definition": "UNIQUE (appointment_id)"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_check",
+    "type": "c",
+    "definition": "CHECK (((status = 'booked'::text) = (appointment_id IS NOT NULL)))"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_encounter_id_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (encounter_id) REFERENCES patient.encounters(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_encounter_id_key",
+    "type": "u",
+    "definition": "UNIQUE (encounter_id)"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_encounter_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL encounter_id"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_id_not_null",
+    "type": "n",
+    "definition": "NOT NULL id"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_pkey",
+    "type": "p",
+    "definition": "PRIMARY KEY (id)"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_requested_for_not_null",
+    "type": "n",
+    "definition": "NOT NULL requested_for"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_status_check",
+    "type": "c",
+    "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'booked'::text, 'deferred'::text, 'declined'::text, 'external'::text])))"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_status_not_null",
+    "type": "n",
+    "definition": "NOT NULL status"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_updated_at_not_null",
+    "type": "n",
+    "definition": "NOT NULL updated_at"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_updated_by_fkey",
+    "type": "f",
+    "definition": "FOREIGN KEY (updated_by) REFERENCES security.profiles(id) ON DELETE RESTRICT"
+  },
+  {
+    "table": "patient.follow_up_requests",
+    "name": "follow_up_requests_updated_by_not_null",
+    "type": "n",
+    "definition": "NOT NULL updated_by"
   },
   {
     "table": "patient.mr_counters",

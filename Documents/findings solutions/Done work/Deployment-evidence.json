@@ -1,0 +1,340 @@
+{
+  "project": "wcqupnyrowjovqabocrr",
+  "environment": "synthetic staging",
+  "deployed": "2026-12-23T15:37:57.804Z",
+  "from": 117,
+  "to": 123,
+  "applied": [
+    {
+      "name": "118_care_transitions.sql",
+      "sha256": "be948be9b20e0ed5b24c6c0a6ab3e4ff5c9cd9388122d356335bad23ef620428"
+    },
+    {
+      "name": "119_care_worklists.sql",
+      "sha256": "a12db6f1e52ddce408e04e12f6ec8a1c319d2055c5ed049cfee8299a290be3b8"
+    },
+    {
+      "name": "120_ward_assignment.sql",
+      "sha256": "425d3e24c0c671edf6026d72115d1795de468367987fe11d93636ca1d8ca2663"
+    },
+    {
+      "name": "121_result_verification.sql",
+      "sha256": "d2613f902065876471e2e109a6bb4d403b38ca78dc21db15113dc9639769f561"
+    },
+    {
+      "name": "122_result_followup.sql",
+      "sha256": "a44e0ad75bd5382412486b3b09167599ca820292d870f6bd1ce334719c44b9ad"
+    },
+    {
+      "name": "123_notification_work.sql",
+      "sha256": "5c723cd4fd775ffc0e6afdd4f19b74138b310f741dcc4ab2f9090f2b5e26f1c6"
+    }
+  ],
+  "transactionSha256": "17f8f2a1433f55c8b59bcaf88aecb95fd04bf4bfa38551622c9baced56837f1e",
+  "backup": {
+    "applicationTables": 33,
+    "records": 1789,
+    "matchedCatalogEntries": 1719,
+    "changedOriginalRows": 0,
+    "includesSupabaseAuthAndStorage": false
+  },
+  "web": {
+    "mainDartJsSha256": "3d823fafd440cda088a4b7ea25f05a8209c1a872e7f53f4c5eb4f9cb7045daa9",
+    "verifiedFiles": 44
+  },
+  "android": {
+    "apkSha256": "F0A12134F381EEA4FFF1D8C9E171C66EDAE144B9A70A59CA1E44D32F38942A19",
+    "versionCode": 2,
+    "bytes": 63966237,
+    "sameSigningCertificate": true,
+    "physicalPhoneTested": false
+  },
+  "roles": [
+    {
+      "role": "admin",
+      "pages": 13,
+      "listAndSearchEndpoints": 17,
+      "loginReloadAndLogout": true
+    },
+    {
+      "role": "receptionist",
+      "pages": 10,
+      "listAndSearchEndpoints": 17,
+      "loginReloadAndLogout": true
+    },
+    {
+      "role": "doctor",
+      "pages": 18,
+      "listAndSearchEndpoints": 25,
+      "loginReloadAndLogout": true
+    },
+    {
+      "role": "nurse",
+      "pages": 13,
+      "listAndSearchEndpoints": 19,
+      "loginReloadAndLogout": true
+    },
+    {
+      "role": "head_nurse",
+      "pages": 7,
+      "listAndSearchEndpoints": 12,
+      "loginReloadAndLogout": true
+    },
+    {
+      "role": "lab",
+      "pages": 10,
+      "listAndSearchEndpoints": 12,
+      "loginReloadAndLogout": true
+    },
+    {
+      "role": "billing",
+      "pages": 7,
+      "listAndSearchEndpoints": 12,
+      "loginReloadAndLogout": true
+    }
+  ],
+  "serviceChecksPassed": 28,
+  "workflowReads": {
+    "resolvedPlacementForDemoReceptionist": 14,
+    "unreadAfterResolution": 13,
+    "reportsInLab": 12,
+    "pendingRelease": 3,
+    "doctorStatuses": {
+      "released": 5
+    },
+    "visibleReports": 5,
+    "followups": 0,
+    "matchedNotificationSummaries": 4
+  },
+  "database": {
+    "ref": "wcqupnyrowjovqabocrr",
+    "verifiedAt": "2026-12-23T15:40:54.359Z",
+    "webcheck": [
+      {
+        "actual": 1,
+        "expected": 1,
+        "name": "active minute escalation jobs",
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "name": "audit entries with secret fields",
+        "passed": true
+      },
+      {
+        "actual": 34,
+        "expected": 34,
+        "name": "caller-scoped workspace views through 123",
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "name": "duplicate active bed occupancies",
+        "passed": true
+      },
+      {
+        "actual": 4,
+        "expected": 4,
+        "name": "enabled Auth and access triggers",
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "name": "missing uploaded files",
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "name": "overallocated receipts",
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "name": "relationships without validated RESTRICT",
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "name": "release without independent verification",
+        "passed": true
+      },
+      {
+        "actual": 37,
+        "expected": 37,
+        "name": "restrictive setup policies",
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "name": "staff direct writes",
+        "passed": true
+      },
+      {
+        "actual": 37,
+        "expected": 37,
+        "name": "table RLS enabled",
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "expected": 0,
+        "name": "unattached files",
+        "passed": true
+      }
+    ],
+    "post": [
+      {
+        "actual": 174,
+        "check_name": "application_foreign_keys",
+        "expected": 110,
+        "passed": false
+      },
+      {
+        "actual": 37,
+        "check_name": "application_tables",
+        "expected": 37,
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "check_name": "command_gateways_anon_execute",
+        "expected": 0,
+        "passed": true
+      },
+      {
+        "actual": 7,
+        "check_name": "command_gateways_authenticated_execute",
+        "expected": 7,
+        "passed": true
+      },
+      {
+        "actual": 7,
+        "check_name": "command_gateways_present",
+        "expected": 7,
+        "passed": true
+      },
+      {
+        "actual": 13,
+        "check_name": "foreign_keys_without_RESTRICT_delete",
+        "expected": 0,
+        "passed": false
+      },
+      {
+        "actual": 2,
+        "check_name": "hardening_tables_present",
+        "expected": 2,
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "check_name": "internal_functions_app_execute",
+        "expected": 0,
+        "passed": true
+      },
+      {
+        "actual": 41,
+        "check_name": "internal_functions_present",
+        "expected": 41,
+        "passed": true
+      },
+      {
+        "actual": 1,
+        "check_name": "invoice_created_by_profile_fk",
+        "expected": 1,
+        "passed": true
+      },
+      {
+        "actual": 1,
+        "check_name": "invoice_created_by_required_uuid",
+        "expected": 1,
+        "passed": true
+      },
+      {
+        "actual": 1,
+        "check_name": "patient_document_bucket_configuration",
+        "expected": 1,
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "check_name": "staff_functions_app_execute",
+        "expected": 0,
+        "passed": true
+      },
+      {
+        "actual": 3,
+        "check_name": "staff_functions_present",
+        "expected": 3,
+        "passed": true
+      },
+      {
+        "actual": 3,
+        "check_name": "staff_functions_service_execute",
+        "expected": 3,
+        "passed": true
+      },
+      {
+        "actual": 37,
+        "check_name": "staff_ready_gates",
+        "expected": 37,
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "check_name": "tables_without_RLS",
+        "expected": 0,
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "check_name": "unvalidated_foreign_keys",
+        "expected": 0,
+        "passed": true
+      },
+      {
+        "actual": 0,
+        "check_name": "views_without_security_invoker",
+        "expected": 0,
+        "passed": true
+      }
+    ],
+    "health": [
+      {
+        "missing_restrict": 0,
+        "protected_groups": 111
+      }
+    ],
+    "status": [
+      {
+        "anon_tables": 0,
+        "anon_views": 0,
+        "patients": 70,
+        "placed_unread": 25,
+        "profiles": 25,
+        "recent_cron_failures": 0,
+        "recent_cron_successes": 10,
+        "verified_unreleased": 3,
+        "views": 53
+      }
+    ],
+    "foreignkeys": [
+      {
+        "finding": "additional_constraint",
+        "n": 64
+      }
+    ],
+    "orphans": [
+      {
+        "missing": 0,
+        "n": 110
+      }
+    ]
+  }
+}

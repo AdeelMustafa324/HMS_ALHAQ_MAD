@@ -78,18 +78,6 @@ class AuditDetails extends StatelessWidget {
   final String when;
   @override
   Widget build(BuildContext context) {
-    final row = entry.row;
-    final result = entry.changes['result'];
-    final refs = <String, String>{
-      'Audit entry': row.id,
-      'Staff account': row.text('user_id'),
-      if (row.text('action') == 'command')
-        'Request': row.text('record_key')
-      else
-        'Record': row.text('record_key'),
-      if (result is Map && result['id'] != null)
-        'Affected record': result['id'].toString(),
-    };
     return AlertDialog(
       title: Text(entry.action),
       content: SizedBox(
@@ -122,20 +110,6 @@ class AuditDetails extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(line),
                 ),
-              const Divider(),
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Technical references'),
-                children: [
-                  for (final ref in refs.entries)
-                    if (ref.value.isNotEmpty)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(ref.key),
-                        subtitle: SelectableText(ref.value),
-                      ),
-                ],
-              ),
             ],
           ),
         ),

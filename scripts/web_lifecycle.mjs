@@ -1,9 +1,9 @@
 // Only the temporary test account created here may be changed. Never log browser inputs.
 import {openBrowser,button,enter,field,semantics,url} from './web_roles.mjs';
-import {generate,sessions,staff,accounts} from './staging.mjs';
+import {fixtureUsername,generate,sessions,staff,accounts} from './staging.mjs';
 import assert from 'node:assert/strict';
 if(!process.argv.includes('--synthetic'))throw Error('Explicit --synthetic flag required.');
-assert.equal(accounts.admin.username,'hms.admin');
+fixtureUsername('admin');
 await sessions(['admin'],async({admin})=>{
  const browser=await openBrowser();
  const page=await browser.newPage({viewport:{width:1450,height:1090}});

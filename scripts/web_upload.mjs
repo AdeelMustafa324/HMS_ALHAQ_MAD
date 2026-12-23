@@ -1,11 +1,11 @@
 import {openBrowser,signInPage,button,semantics,field} from './web_roles.mjs';
-import {accounts,sessions,read} from './staging.mjs';
+import {fixtureUsername,sessions,read} from './staging.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 if(!process.argv.includes('--synthetic'))throw Error('Explicit --synthetic flag required.');
 const file='build/webqa-journey-1.json';
 const state=JSON.parse(readFileSync(file));
-assert.equal(accounts.lab.username,'hms.lab');
+fixtureUsername('lab');
 assert(state.result&&state.document);
 const docs=()=>sessions(['lab'],({lab})=>read(lab,'common','document_board','id,lab_result_id',{lab_result_id:state.result}));
 const existing=await docs();

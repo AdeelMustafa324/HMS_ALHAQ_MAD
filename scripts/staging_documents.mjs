@@ -1,14 +1,14 @@
 // Explicit, restartable staging check. No signed link or credential is logged.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {sessions,command,read,accounts} from './staging.mjs';
+import {fixtureUsername,sessions,command,read} from './staging.mjs';
 if(!process.argv.includes('--synthetic'))throw Error('Explicit --synthetic flag required.');
 const checkpoint='build/webqa-journey-1.json';
 const state=JSON.parse(readFileSync(checkpoint));
 const {ipd,labItem,result}=state;
 assert(ipd&&labItem&&result);
 const roles=['lab','doctor','billing','nurse','receptionist','admin'];
-for(const role of roles)assert.equal(accounts[role]?.username,'hms.'+role);
+for(const role of roles)fixtureUsername(role);
 const bucket=db=>db.storage.from('patient-documents');
 const path=ipd+'/lab/'+labItem+'/webqa-release-v1.pdf';
 const file=readFileSync('build/webqa-report.pdf');

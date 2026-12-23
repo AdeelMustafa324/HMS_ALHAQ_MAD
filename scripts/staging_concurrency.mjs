@@ -1,5 +1,5 @@
 // Two independent receptionist sessions, scoped to two specific synthetic patients.
-import {sessions,accounts,read,signIn,logout,command} from './staging.mjs';
+import {fixtureUsername,sessions,accounts,read,signIn,logout,command} from './staging.mjs';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
 if(!process.argv.includes('--synthetic'))throw Error('Explicit --synthetic flag required.');
@@ -9,7 +9,7 @@ const state=existsSync(path)?JSON.parse(readFileSync(path)):{start:Math.ceil(Dat
 function save(){writeFileSync(path,JSON.stringify(state,null,2));}
 save();
 const roles=['receptionist','doctor'];
-for(const role of roles)assert.equal(accounts[role].username,'hms.'+role);
+for(const role of roles)fixtureUsername(role);
 await sessions(roles,async ({receptionist,doctor})=>{
  const second=await signIn(accounts.receptionist);
  const desks=[receptionist,second];
@@ -57,6 +57,10 @@ await sessions(roles,async ({receptionist,doctor})=>{
      const id=visit[i];
      await run('call'+i,doctor,'call',{id});
      await run('consult'+i,doctor,'start_consultation',{id});
+     if(!state['admit'+i]){
+       const draft=await run('assessment'+i,doctor,'save_note',{encounter_id:id,note_type:'consultation',content:'DEMO concurrency assessment'},'clinical');
+       await run('assessmentSigned'+i,doctor,'sign_note',{id:draft},'clinical');
+     }
      admissions.push(await run('admit'+i,doctor,'approve_admission',{id,reason:'DEMO concurrency fixture',expected_ward_type:'general',admission_urgency:'routine'}));
    }
    const bed=await race('bedWinner',i=>run('bed'+i,desks[i],'allocate_bed',{encounter_id:admissions[i],bed_id:base.bed1}),/taken|unavailable/);
