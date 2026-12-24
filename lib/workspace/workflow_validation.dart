@@ -37,7 +37,7 @@ const _positive = {
 int fieldLimit(FormFieldSpec field) => switch (field.key) {
   'username' => 30,
   'employee_code' => 32,
-  'room_number' => 10,
+  'room_number' => 4,
   'bed_number' => 8,
   'bed_capacity' => 2,
   'name' when field.kind == 'setupName' => 80,
@@ -87,7 +87,6 @@ String? editError(FormFieldSpec field, String input) {
   if (field.kind == 'setupName' ||
       field.kind == 'setupCode' ||
       const [
-        'room_number',
         'bed_number',
         'designation',
         'specialization',
@@ -120,14 +119,18 @@ String? editError(FormFieldSpec field, String input) {
       !RegExp(r'^[A-Za-z0-9_-]*$').hasMatch(value)) {
     return 'Use letters, digits, hyphens or underscores';
   }
-  if (['room_number', 'bed_number'].contains(field.key)) {
-    final room = field.key == 'room_number';
-    if (!RegExp(r'^[A-Za-z0-9-]*$').hasMatch(value) ||
-        (room ? RegExp(r'\d{5}') : RegExp(r'\d{4}')).hasMatch(value)) {
-      return room
-          ? 'Use a short room label such as 101 or QA-2'
-          : 'Use a short bed label such as 1 or A-2';
-    }
+  if (field.key == 'room_number' &&
+      !RegExp(r'^[1-9][0-9]{0,3}$').hasMatch(input)) {
+    return 'Enter a room number from 1 to 9999 without leading zeros';
+  }
+  if (field.key == 'quantity' &&
+      !RegExp(r'^\d{0,10}(\.\d{0,4})?$').hasMatch(value)) {
+    return 'Use up to 10 digits and 4 decimal places';
+  }
+  if (field.key == 'bed_number' &&
+      (!RegExp(r'^[A-Za-z0-9-]*$').hasMatch(value) ||
+          RegExp(r'\d{4}').hasMatch(value))) {
+    return 'Use a short bed label such as 1 or A-2';
   }
   final max = fieldLimit(field);
   if (input.length > max && input.runes.length > max) {
@@ -196,7 +199,7 @@ String? validateField(FormFieldSpec field, String input) {
       !RegExp(r'^(?:[1-9]|[1-4][0-9]|50)$').hasMatch(value)) {
     return 'Use 1 to 50 beds';
   }
-  if (['room_number', 'bed_number'].contains(field.key) &&
+  if (field.key == 'bed_number' &&
       (!RegExp(r'^(?:[a-zA-Z]{1,3}|[a-zA-Z]{0,5}-?[0-9]+[a-zA-Z]?)$')
               .hasMatch(value) ||
           value.startsWith('-') ||
@@ -223,7 +226,6 @@ String? validateField(FormFieldSpec field, String input) {
         'registration_number',
         'code',
         'bed_number',
-        'room_number',
         'barcode',
       ].contains(field.key) &&
       !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(value)) {
@@ -346,8 +348,7 @@ dynamic normalizeField(FormFieldSpec field, String input) {
   }
   if (field.kind == 'cnic') return value.replaceAll('-', '');
   if (field.key == 'username') return value.toLowerCase();
-  if (field.kind == 'setupCode' ||
-      ['room_number', 'bed_number'].contains(field.key)) {
+  if (field.kind == 'setupCode' || field.key == 'bed_number') {
     return value.toUpperCase();
   }
   if (field.kind == 'integer') return int.parse(value);

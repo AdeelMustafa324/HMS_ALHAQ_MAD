@@ -2,6 +2,8 @@
 
 Flutter hospital management app for the new staff-only database: seven schemas and seven role workspaces. The old implementation is preserved under `legacy/`.
 
+[Revision 127](docs/ROOM_AND_TYPE_REVIEW.md) is installed on synthetic staging and the connected web app. Room numbers are integers from 1 to 9999, unique within each ward. Clinical and invoice quantities now support four decimal places. See the [column checks](docs/ROOM_AND_TYPE_CHECK.sql).
+
 The [24 December staging update](Documents/findings%20solutions/Done%20work/Deployment-126.md) covers database revision 126, the connected web build and Android build 3. The [connected web app](http://127.0.0.1:5237/) runs on this computer and uses the private synthetic Supabase project. Use only fictional data. [Open the demo guide](DEMO.md) for login and restart instructions.
 
 **Revision 126** includes the [billing, identity and mobile changes](Documents/findings%20solutions/Done%20work/README.md) from files 07–09. Keep the connected client paired with its installed database. The new client needs [124–126](supabase/RUN_ORDER.md#124126--identity-procedures-and-billing) for orders, documents and billing.
@@ -49,7 +51,7 @@ The web build uses packaged CanvasKit and local PDF fonts. The disconnected prev
 
 ## Staff login and installation
 
-The designated staging database is at revision 126. The [earlier deployment report](Documents/findings%20solutions/Done%20work/Deployment.md) records the installed changes and existing foreign keys. Do not replay fresh-install SQL or the optional foreign-key cleanup on this project. See [the run order](supabase/RUN_ORDER.md) for a separate installation.
+The designated staging database is at revision 127. The [earlier deployment report](Documents/findings%20solutions/Done%20work/Deployment.md) records the installed changes and existing foreign keys. Do not replay fresh-install SQL or the optional foreign-key cleanup on this project. See [the run order](supabase/RUN_ORDER.md) for a separate installation.
 
 In Data API settings expose security, hospital, patient, clinical, laboratory, finance and common. Keep the migration grants. In Auth settings enable email and password login, disable public signups, require at least eight characters and keep throttling enabled. The temporary credential expires in 72 hours and requires first-login setup.
 

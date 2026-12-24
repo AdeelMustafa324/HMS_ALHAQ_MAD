@@ -1676,7 +1676,8 @@ List<WorkPage> pagesFor(UserRole role) => [
               FormFieldSpec(
                 'room_number',
                 'Room number',
-                hint: 'Example 101 or QA-2',
+                kind: 'integer',
+                hint: '1 to 9999, for example 101',
               ),
               FormFieldSpec(
                 'category',
@@ -1716,7 +1717,8 @@ List<WorkPage> pagesFor(UserRole role) => [
               FormFieldSpec(
                 'room_number',
                 'Room number',
-                hint: 'Example 101 or QA-2',
+                kind: 'integer',
+                hint: '1 to 9999, for example 101',
               ),
               FormFieldSpec(
                 'category',

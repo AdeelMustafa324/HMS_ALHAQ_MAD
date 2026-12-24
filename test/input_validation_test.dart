@@ -35,7 +35,29 @@ void main() {
           }
         }
         if (f.key == 'category') expect(f.options, contains('general'));
-        if (['room_number', 'bed_number'].contains(f.key)) {
+        if (f.key == 'room_number') {
+          expect(f.kind, 'integer');
+          for (final n in ['1', '101', '9999']) {
+            expect(validateField(f, n), isNull);
+            expect(normalizeField(f, n), int.parse(n));
+          }
+          for (final n in [
+            '',
+            'A',
+            'QA-2',
+            '1B',
+            '0',
+            '01',
+            ' 1',
+            '+1',
+            '-1',
+            '1.5',
+            '10000',
+          ]) {
+            expect(validateField(f, n), isNotNull, reason: n);
+          }
+        }
+        if (f.key == 'bed_number') {
           for (final n in ['1', 'A', 'QA-2', 'DEMO-1']) {
             expect(validateField(f, n), isNull);
           }
@@ -189,7 +211,10 @@ void main() {
     expect(validUsername('Root'), isFalse);
     expect(validUsername('---'), isFalse);
     expect(validUsername('one..two'), isFalse);
-    expect(validateField(field('quantity'), '12345678901234567'), isNotNull);
+    expect(validateField(field('quantity'), '0.0001'), isNull);
+    expect(validateField(field('quantity'), '9999999999.9999'), isNull);
+    expect(validateField(field('quantity'), '0.33333'), isNotNull);
+    expect(validateField(field('quantity'), '10000000000'), isNotNull);
     expect(newPasswordError('       ', ['fixture']), isNotNull);
     expect(newPasswordError('Fixture123', ['fixture']), isNotNull);
   });

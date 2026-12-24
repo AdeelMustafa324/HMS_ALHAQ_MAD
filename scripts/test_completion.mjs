@@ -75,7 +75,7 @@ export async function testCompletion({db,command,rejects,as,ids,dept,patient,vis
  await as('admin');assert.equal((await db.query('select * from clinical.encounter_timeline')).rows.length,0);
  assert.equal((await db.query('select beds from hospital.ward_summary where id=$1',[ward])).rows[0].beds,1);
  const destinationWard=await command('admin','hospital','save_ward',{name:'Transfer fixture ward',department_id:dept,head_nurse_id:ids.head_nurse,status:'active'});
- const destinationRoom=await command('admin','hospital','save_room',{ward_id:destinationWard,room_number:'T1',category:'general',daily_rate:'100',status:'active'});
+ const destinationRoom=await command('admin','hospital','save_room',{ward_id:destinationWard,room_number:1,category:'general',daily_rate:'100',status:'active'});
  const destinationBed=await command('admin','hospital','save_bed',{room_id:destinationRoom,bed_number:'T1',operational_status:'available'});
  await as('nurse');const currentAllocation=(await db.query('select id,bed_id from patient.bed_allocations where encounter_id=$1 and end_at is null',[ipd])).rows[0];
  const transferred=await command('nurse','patient','transfer_bed',{id:currentAllocation.id,bed_id:destinationBed,reason:'Synthetic transfer'});

@@ -20,10 +20,13 @@ import 'print_target.dart' if (dart.library.js_interop) 'print_target_web.dart';
 import 'document_upload_form.dart';
 import 'workspace_controller.dart';
 import 'workflow_form.dart';
+import 'page_help.dart';
 
 part 'care_navigation.dart';
 part 'alert_navigation.dart';
 part 'billing_navigation.dart';
+part 'consultation_navigation.dart';
+part 'workspace_navigation.dart';
 
 class WorkspaceShell extends StatefulWidget {
   const WorkspaceShell({
@@ -48,9 +51,20 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     widget.gateway,
   );
   late UserRole role = widget.profile.roles.first;
-  int selected = 0, unread = 0;
+  int get _homeIndex => switch (role) {
+    UserRole.laboratory => pages.indexWhere((p) => p.table == 'pending_orders'),
+    UserRole.nurse => pages.indexWhere((p) => p.table == 'encounter_board'),
+    _ => 0,
+  };
+  late int selected = _homeIndex;
+  int unread = 0;
   int critical = 0, alertGeneration = 0;
   int selectionGeneration = 0;
+  int consultationRequest = 0;
+  HmsRecord? currentConsultation;
+  bool consultationUnavailable = false, checkingConsultation = false;
+  bool get doctorQueue =>
+      role == UserRole.doctor && page.table == 'encounter_board';
   bool alertsStale = false;
   String? focusedWork;
   bool _leaving = false;
@@ -63,6 +77,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   }
 
   String search = '';
+  final searchText = TextEditingController();
   String? selectedFilter;
   HmsRecord? selectedVisit;
   Map<String, Map<String, dynamic>> get choices =>
@@ -200,14 +215,17 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   Future<void> _load({bool reset = true}) async {
     if (widget.preview) return;
     final request = ++alertGeneration;
-    await controller.load(
-      page.schema,
-      page.table,
-      reset: reset,
-      search: search,
-      columns: page.columns,
-      filters: listFilters,
-    );
+    await Future.wait([
+      controller.load(
+        page.schema,
+        page.table,
+        reset: reset,
+        search: search,
+        columns: page.columns,
+        filters: listFilters,
+      ),
+      if (doctorQueue) _refreshConsultation(),
+    ]);
     if (!mounted || _leaving) return;
     if (request == alertGeneration) await _readAlerts(request);
   }
@@ -217,6 +235,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     timer?.cancel();
     searchTimer?.cancel();
     controller.removeListener(_changed);
+    searchText.dispose();
     controller.dispose();
     super.dispose();
   }
@@ -228,6 +247,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     String? workId,
   }) async {
     searchTimer?.cancel();
+    FocusManager.instance.primaryFocus?.unfocus();
+    searchText.clear();
     setState(() {
       selected = index;
       selectionGeneration++;
@@ -247,7 +268,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           padding: EdgeInsets.fromLTRB(24, 24, 16, 8),
           child: Row(
             children: [
-              Icon(Icons.local_hospital, color: Color(0xFF2563EB)),
+              Icon(Icons.local_hospital, color: Color(0xFF006D69)),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -260,36 +281,64 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 4, 16, 20),
-          child: Text(
-            '${role.label} workspace',
-            style: const TextStyle(color: Color(0xFF64748B)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${role.label} workspace',
+                  style: const TextStyle(color: Color(0xFF526779)),
+                ),
+              ),
+              if (drawer && widget.profile.roles.length > 1)
+                IconButton(
+                  tooltip: 'Help with this page',
+                  icon: const Icon(Icons.help_outline_rounded),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _pageHelp();
+                  },
+                ),
+            ],
           ),
         ),
         const Divider(height: 1),
         Expanded(
-          child: ListView.builder(
+          child: ListView(
             padding: const EdgeInsets.all(12),
-            itemCount: pages.length,
-            itemBuilder: (context, i) => Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: ListTile(
-                selected: i == selected,
-                selectedTileColor: const Color(0xFFE8F0FF),
-                selectedColor: const Color(0xFF2563EB),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            children: [
+              for (final group in _pageGroups.entries) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+                  child: Text(
+                    group.key,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xff526b7a),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-                leading: Icon(pages[i].icon, size: 21),
-                title: Text(
-                  pages[i].title,
-                  style: const TextStyle(fontSize: 14),
-                ),
-                onTap: () {
-                  if (drawer) Navigator.pop(context);
-                  _select(i);
-                },
-              ),
-            ),
+                for (final i in group.value)
+                  ListTile(
+                    selected: i == selected,
+                    selectedTileColor: const Color(0xffdaf2ef),
+                    selectedColor: const Color(0xff005954),
+                    minTileHeight: 48,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    leading: Icon(pages[i].icon, size: 21),
+                    title: Text(
+                      pages[i].title,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    onTap: () {
+                      if (drawer) Navigator.pop(context);
+                      _select(i);
+                    },
+                  ),
+              ],
+            ],
           ),
         ),
         const Divider(height: 1),
@@ -316,6 +365,13 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         440;
     return Scaffold(
       drawer: wide ? null : Drawer(child: _navigation(drawer: true)),
+      bottomNavigationBar:
+          !wide &&
+              !short &&
+              MediaQuery.viewInsetsOf(context).bottom == 0 &&
+              MediaQuery.sizeOf(context).height >= 550
+          ? Builder(builder: (context) => _quickNavigation(context))
+          : null,
       body: Row(
         children: [
           if (wide)
@@ -332,8 +388,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                     bottom: false,
                     child: Padding(
                       padding: EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: short ? 2 : 12,
+                        horizontal: wide ? 16 : 8,
+                        vertical: short
+                            ? 2
+                            : wide
+                            ? 12
+                            : 5,
                       ),
                       child: Row(
                         children: [
@@ -350,7 +410,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                             child: Text(
                               page.title,
                               style: const TextStyle(
-                                fontSize: 21,
+                                fontSize: 20,
                                 fontWeight: FontWeight.w700,
                               ),
                               maxLines: short ? 1 : 2,
@@ -358,33 +418,31 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                             ),
                           ),
                           if (widget.profile.roles.length > 1)
-                            DropdownButton<UserRole>(
-                              value: role,
-                              underline: const SizedBox(),
-                              items: widget.profile.roles
+                            PopupMenuButton<UserRole>(
+                              tooltip: 'Switch role',
+                              icon: const Icon(Icons.switch_account_outlined),
+                              initialValue: role,
+                              itemBuilder: (_) => widget.profile.roles
                                   .map(
-                                    (r) => DropdownMenuItem(
+                                    (r) => PopupMenuItem(
                                       value: r,
                                       child: Text(r.label),
                                     ),
                                   )
                                   .toList(),
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() {
-                                    role = value;
-                                    selected = 0;
-                                    selectedFilter = null;
-                                    focusedWork = null;
-                                    selectedVisit = null;
-                                    search = '';
-                                  });
-                                }
-                                _load();
+                              onSelected: (value) {
+                                role = value;
+                                _select(_homeIndex);
                               },
                             )
                           else if (wide)
                             Chip(label: Text(role.label)),
+                          if (widget.profile.roles.length == 1 || wide)
+                            IconButton(
+                              tooltip: 'Help with this page',
+                              icon: const Icon(Icons.help_outline_rounded),
+                              onPressed: _pageHelp,
+                            ),
                           IconButton(
                             tooltip: 'Notifications',
                             onPressed: () => _select(_notifications),
@@ -454,6 +512,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         gateway: widget.gateway,
         metrics: controller.rows,
         preview: widget.preview,
+        onRefresh: () => _load(reset: false),
+        openPage: (table) {
+          final index = pages.indexWhere((p) => p.table == table);
+          if (index >= 0) _select(index);
+        },
       );
     }
     if (page.table == 'ward_summary' && controller.rows.isNotEmpty) {
@@ -466,248 +529,326 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       );
     }
     final rows = controller.rows;
-    final phone = MediaQuery.sizeOf(context).width < 600;
+    final size = MediaQuery.sizeOf(context);
     final compact =
-        MediaQuery.sizeOf(context).height -
-            MediaQuery.viewInsetsOf(context).bottom <
-        530;
-    return Padding(
-      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 600 ? 12 : 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!phone && !compact && page.description.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: Text(
-                page.description,
-                style: const TextStyle(color: Color(0xFF64748B), height: 1.5),
-              ),
+        size.height - MediaQuery.viewInsetsOf(context).bottom < 600 ||
+        MediaQuery.textScalerOf(context).scale(16) > 23;
+    final phone = size.width < 824 || (size.width >= 1000 && size.width < 1100);
+    if (phone || compact) {
+      return RefreshIndicator(
+        onRefresh: () => _load(reset: false),
+        child: CustomScrollView(
+          key: ValueKey((
+            role,
+            page.table,
+            selectionGeneration,
+            controller.offset,
+          )),
+          physics: const AlwaysScrollableScrollPhysics(),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              sliver: SliverToBoxAdapter(child: _listControls(phone: true)),
             ),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: min(320, MediaQuery.sizeOf(context).width - 90),
-                child: TextField(
-                  key: ValueKey((role.value, page.title, selectionGeneration)),
-                  maxLength: 250,
-                  decoration: InputDecoration(
-                    counterText: '',
-                    hintText: 'Search all records',
-                    hintMaxLines: 2,
-                    prefixIcon:
-                        phone && MediaQuery.textScalerOf(context).scale(16) > 18
-                        ? null
-                        : const Icon(Icons.search),
-                  ),
-                  onChanged: (value) {
-                    setState(() => search = value);
-                    controller.invalidate();
-                    searchTimer?.cancel();
-                    searchTimer = Timer(
-                      const Duration(milliseconds: 350),
-                      () => _load(),
-                    );
-                  },
+            if (rows.isEmpty)
+              SliverFillRemaining(hasScrollBody: false, child: _empty())
+            else ...[
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                sliver: SliverList.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (context, index) => _mobileRecord(rows[index]),
                 ),
               ),
-              IconButton.filledTonal(
-                tooltip: 'Refresh records',
-                onPressed: controller.loading
-                    ? null
-                    : () => _load(reset: false),
-                icon: const Icon(Icons.refresh),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                sliver: SliverToBoxAdapter(child: _pageControl()),
               ),
-              if (!compact)
-                for (final action in page.actions.where(
-                  (a) => !a.row && !(SupabaseConfig.practice && a.edge),
-                ))
-                  FilledButton.icon(
-                    onPressed: controller.saving ? null : () => _act(action),
-                    icon: Icon(
-                      action.command == 'mark_all_notifications_read'
-                          ? Icons.done_all
-                          : Icons.add,
-                      size: 18,
-                    ),
-                    label: Text(action.label),
-                  ),
             ],
-          ),
-          if (focusedWork != null)
-            InputChip(
-              label: const Text('From notification'),
-              deleteButtonTooltipMessage: 'Show all records',
-              onDeleted: () => _select(selected),
-            ),
-          if (selectedVisit case final HmsRecord visit)
-            InputChip(
-              avatar: const Icon(Icons.person_outline, size: 18),
-              label: Text(
-                'This visit · ${visit.text('mr_number')}',
-                overflow: TextOverflow.ellipsis,
-              ),
-              deleteButtonTooltipMessage: 'Show all visits',
-              onDeleted: () {
-                setState(() => selectedVisit = null);
-                _load();
-              },
-            ),
-          if (!compact && focusedWork == null && choices.isNotEmpty)
-            SingleChildScrollView(
-              key: ValueKey((role, page.title)),
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final label in choices.keys)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(label),
-                        selected:
-                            (selectedFilter ?? choices.keys.first) == label,
-                        onSelected: (_) {
-                          searchTimer?.cancel();
-                          setState(() => selectedFilter = label);
-                          _load();
-                        },
-                      ),
-                    ),
-                ],
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (page.description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                page.description,
+                style: const TextStyle(color: Color(0xff506675), height: 1.4),
               ),
             ),
-          SizedBox(height: phone ? 6 : 14),
-          if (controller.loading) const LinearProgressIndicator(),
+          _listControls(phone: false),
           Expanded(
             child: Card(
               margin: EdgeInsets.zero,
               clipBehavior: Clip.antiAlias,
-              child: rows.isEmpty
-                  ? _empty()
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        if (constraints.maxWidth < 760) {
-                          return ListView.separated(
-                            padding: const EdgeInsets.all(12),
-                            itemCount: rows.length,
-                            separatorBuilder: (_, i) => const Divider(),
-                            itemBuilder: (context, i) => _recordCard(rows[i]),
-                          );
-                        }
-                        return SingleChildScrollView(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: DataTable(
-                              dataRowMaxHeight: max(
-                                68,
-                                MediaQuery.textScalerOf(context).scale(56),
-                              ),
-                              columnSpacing: 20,
-                              horizontalMargin: 14,
-                              columns: [
-                                const DataColumn(label: Text('Actions')),
-                                for (final col in page.columns)
-                                  DataColumn(label: Text(_column(col))),
-                              ],
-                              rows: rows
-                                  .map(
-                                    (row) => DataRow(
-                                      color:
-                                          row.values['critical_pending'] == true
-                                          ? const WidgetStatePropertyAll(
-                                              Color(0xFFFFEBEE),
-                                            )
-                                          : null,
-                                      cells: [
-                                        DataCell(
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              _actions(row),
-                                              CareFlags(row),
-                                            ],
-                                          ),
-                                        ),
-                                        for (final col in page.columns)
-                                          DataCell(
-                                            SizedBox(
-                                              width:
-                                                  col == 'content' ||
-                                                      col == 'message'
-                                                  ? 240
-                                                  : col == 'test_config'
-                                                  ? 280
-                                                  : null,
-                                              child:
-                                                  statusFields.contains(col) &&
-                                                      row.text(col).isNotEmpty
-                                                  ? StatusChip(
-                                                      row
-                                                          .text(col)
-                                                          .toLowerCase(),
-                                                    )
-                                                  : Text(
-                                                      _fieldValue(row, col),
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+              child: rows.isEmpty ? _empty() : _recordTable(rows),
             ),
           ),
-          if (!compact)
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.preview
-                        ? 'No database connection'
-                        : '${rows.isEmpty ? 0 : controller.offset + 1}-${controller.offset + rows.length} / Karachi time',
-                    style: const TextStyle(
-                      color: Color(0xFF64748B),
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Previous page',
-                  onPressed: controller.offset == 0 || controller.loading
-                      ? null
-                      : () {
-                          controller.offset -= 50;
-                          _load(reset: false);
-                        },
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                IconButton(
-                  tooltip: 'Next page',
-                  onPressed: !controller.hasMore || controller.loading
-                      ? null
-                      : () {
-                          controller.offset += 50;
-                          _load(reset: false);
-                        },
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
-            ),
+          _pageControl(),
         ],
       ),
     );
   }
+
+  Widget _listControls({required bool phone}) {
+    final create = page.actions.where(
+      (a) => !a.row && !(SupabaseConfig.practice && a.edge),
+    );
+    final searchBox = TextField(
+      key: ValueKey((role.value, page.title, selectionGeneration)),
+      controller: searchText,
+      maxLength: 250,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        counterText: '',
+        labelText: 'Search all records',
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+        prefixIcon: phone && MediaQuery.textScalerOf(context).scale(16) > 18
+            ? null
+            : const Icon(Icons.search, size: 22),
+        suffixIcon: search.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: () {
+                  searchTimer?.cancel();
+                  searchText.clear();
+                  search = '';
+                  _load();
+                },
+              ),
+      ),
+      onSubmitted: (_) {
+        searchTimer?.cancel();
+        FocusManager.instance.primaryFocus?.unfocus();
+        _load();
+      },
+      onChanged: (value) {
+        setState(() => search = value);
+        controller.invalidate();
+        searchTimer?.cancel();
+        searchTimer = Timer(const Duration(milliseconds: 350), () => _load());
+      },
+    );
+    final refresh = IconButton.filledTonal(
+      tooltip: 'Refresh records',
+      onPressed: controller.loading ? null : () => _load(reset: false),
+      icon: const Icon(Icons.refresh),
+    );
+    Widget createButton(WorkAction action) => FilledButton.icon(
+      onPressed: controller.saving ? null : () => _act(action),
+      icon: Icon(
+        action.command == 'mark_all_notifications_read'
+            ? Icons.done_all
+            : Icons.add,
+        size: 20,
+      ),
+      label: Text(action.label, textAlign: TextAlign.center),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (doctorQueue &&
+            (currentConsultation != null || consultationUnavailable))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _currentVisitBar(),
+          ),
+        if (phone) ...[
+          Row(
+            children: [
+              Expanded(child: searchBox),
+              const SizedBox(width: 8),
+              refresh,
+            ],
+          ),
+          for (final action in create)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: createButton(action),
+            ),
+        ] else
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(width: 340, child: searchBox),
+              refresh,
+              for (final action in create) createButton(action),
+            ],
+          ),
+        if (choices.isNotEmpty || focusedWork != null || selectedVisit != null)
+          const SizedBox(height: 8),
+        if (focusedWork != null)
+          InputChip(
+            label: const Text('From notification'),
+            deleteButtonTooltipMessage: 'Show all records',
+            onDeleted: () => _select(selected),
+          ),
+        if (selectedVisit case final HmsRecord visit)
+          InputChip(
+            avatar: const Icon(Icons.person_outline, size: 18),
+            label: Text(
+              'This visit · ${visit.text('mr_number')}',
+              overflow: TextOverflow.ellipsis,
+            ),
+            deleteButtonTooltipMessage: 'Show all visits',
+            onDeleted: () {
+              setState(() => selectedVisit = null);
+              _load();
+            },
+          ),
+        if (focusedWork == null && choices.isNotEmpty)
+          SingleChildScrollView(
+            key: ValueKey((role, page.title)),
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final label in choices.keys)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(label),
+                      showCheckmark: false,
+                      shape: const StadiumBorder(),
+                      selected: (selectedFilter ?? choices.keys.first) == label,
+                      onSelected: (_) {
+                        searchTimer?.cancel();
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        setState(() => selectedFilter = label);
+                        _load();
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 10),
+        if (controller.loading ||
+            (checkingConsultation && ModalRoute.isCurrentOf(context) == true))
+          const LinearProgressIndicator(),
+      ],
+    );
+  }
+
+  Widget _mobileRecord(HmsRecord row) => Card(
+    key: row.id.isEmpty ? null : ValueKey(row.id),
+    margin: const EdgeInsets.only(bottom: 12),
+    color: row.values['critical_pending'] == true
+        ? const Color(0xfffff4f4)
+        : null,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      child: _recordCard(row),
+    ),
+  );
+
+  Widget _recordTable(List<HmsRecord> rows) {
+    return SingleChildScrollView(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          dataRowMaxHeight: max(68, MediaQuery.textScalerOf(context).scale(56)),
+          columnSpacing: 20,
+          horizontalMargin: 14,
+          columns: [
+            const DataColumn(label: Text('Actions')),
+            for (final col in page.columns)
+              DataColumn(label: Text(_column(col))),
+          ],
+          rows: rows
+              .map(
+                (row) => DataRow(
+                  color: row.values['critical_pending'] == true
+                      ? const WidgetStatePropertyAll(Color(0xFFFFEBEE))
+                      : null,
+                  cells: [
+                    DataCell(
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _actions(row),
+                          if (doctorQueue &&
+                              controller.confirmed(row, page.columns))
+                            if (_primary(row) case final WorkAction step)
+                              _mainButton(step, row),
+                          CareFlags(row),
+                        ],
+                      ),
+                    ),
+                    for (final col in page.columns)
+                      DataCell(
+                        SizedBox(
+                          width: col == 'content' || col == 'message'
+                              ? 240
+                              : col == 'test_config'
+                              ? 280
+                              : null,
+                          child:
+                              statusFields.contains(col) &&
+                                  row.text(col).isNotEmpty
+                              ? StatusChip(row.text(col).toLowerCase())
+                              : Text(
+                                  _fieldValue(row, col),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                        ),
+                      ),
+                  ],
+                ),
+              )
+              .toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _pageControl() => Row(
+    children: [
+      Expanded(
+        child: Text(
+          widget.preview
+              ? 'No database connection'
+              : '${controller.rows.isEmpty ? 0 : controller.offset + 1}–${controller.offset + controller.rows.length} · Karachi time',
+          style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+        ),
+      ),
+      IconButton(
+        tooltip: 'Previous page',
+        onPressed: controller.offset == 0 || controller.loading
+            ? null
+            : () {
+                controller.offset -= 50;
+                _load(reset: false);
+              },
+        icon: const Icon(Icons.chevron_left),
+      ),
+      IconButton(
+        tooltip: 'Next page',
+        onPressed: !controller.hasMore || controller.loading
+            ? null
+            : () {
+                controller.offset += 50;
+                _load(reset: false);
+              },
+        icon: const Icon(Icons.chevron_right),
+      ),
+    ],
+  );
 
   Widget _empty() => Center(
     child: SingleChildScrollView(
@@ -752,6 +893,16 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 icon: const Icon(Icons.refresh),
                 label: const Text('Retry'),
               ),
+            ),
+          if (!controller.loading &&
+              controller.error == null &&
+              (search.isNotEmpty ||
+                  selectedFilter != null ||
+                  focusedWork != null))
+            TextButton.icon(
+              onPressed: () => _select(selected, forVisit: selectedVisit),
+              icon: const Icon(Icons.filter_alt_off_outlined),
+              label: const Text('Clear search and filters'),
             ),
         ],
       ),
@@ -804,6 +955,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       ? _audit(row).value(col)
       : controller.display(col, row.values[col]);
   String _recordTitle(HmsRecord row) {
+    if (page.table == 'rooms') return 'Room ${row.text('room_number')}';
+    if (page.table == 'beds') return 'Bed ${row.text('bed_number')}';
     if (page.table == 'notification_board' && row.text('full_name').isEmpty) {
       return humanLabel(row.text('type'));
     }
@@ -892,20 +1045,6 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 row.text(col).toLowerCase(),
           ],
         ),
-        if (primary != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(
-                foregroundColor: const Color(0xff075b54),
-                backgroundColor: const Color(0xffd8f3eb),
-                minimumSize: const Size(48, 46),
-              ),
-              onPressed: controller.saving ? null : () => _act(primary, row),
-              icon: const Icon(Icons.arrow_forward, size: 17),
-              label: Text(primary.label),
-            ),
-          ),
         if (visit &&
             row.text('status') == 'admitted' &&
             (row.text('ward_name').isNotEmpty ||
@@ -920,10 +1059,28 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         if (visit &&
             isQueuedVisit(row) &&
             row.text('waiting_minutes').isNotEmpty)
-          Text(
-            "Elapsed   ${row.text('waiting_minutes')} min",
-            style: const TextStyle(fontWeight: FontWeight.w600),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              "Elapsed   ${row.text('waiting_minutes')} min",
+              style: const TextStyle(
+                color: Color(0xff476275),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ),
+        if (visit &&
+            page.columns.contains('nurse_id') &&
+            row.text('nurse_id').isNotEmpty)
+          Text('Nurse   ${_fieldValue(row, 'nurse_id')}'),
+        if (visit &&
+            page.columns.contains('doctor_name') &&
+            row.text('doctor_name').isNotEmpty)
+          Text('Doctor   ${_fieldValue(row, 'doctor_name')}'),
+        if (visit &&
+            page.columns.contains('department_name') &&
+            row.text('department_name').isNotEmpty)
+          Text(_fieldValue(row, 'department_name')),
         if (bed && row.text('occupancy') != 'available' && mr.isNotEmpty)
           Text(mr),
         if (!visit)
@@ -945,14 +1102,40 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                     col == 'message' &&
                     row.text('task_state') != 'open') &&
                 col != 'mr_number' &&
+                !(page.table == 'rooms' && col == 'room_number') &&
+                !(page.table == 'beds' && col == 'bed_number') &&
                 !(bed && ['ward_name', 'bed_number'].contains(col)) &&
                 !(bed &&
                     row.text('occupancy') == 'available' &&
                     col == 'full_name'))
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Text('${_column(col)}   ${_fieldValue(row, col)}'),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${_column(col)}   ',
+                        style: const TextStyle(
+                          color: Color(0xff526779),
+                          fontSize: 13,
+                        ),
+                      ),
+                      TextSpan(
+                        text: _fieldValue(row, col),
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+        if (primary != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: _mainButton(primary, row),
+            ),
+          ),
         if (!confirmed && !controller.loading)
           TextButton.icon(
             onPressed: () => _load(reset: false),
@@ -962,6 +1145,39 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         if (row.text('setting_source').isNotEmpty) Text(settingNotice(row)),
       ],
     );
+  }
+
+  Widget _mainButton(WorkAction action, HmsRecord row) {
+    final icon = Icon(switch (action.command) {
+      'call' => Icons.campaign_outlined,
+      'resume_visit' || 'start_consultation' => Icons.medical_services_outlined,
+      'visit_here' || 'book_follow_up' => Icons.event_available_outlined,
+      'write_note' || 'note_here' || 'triage_here' => Icons.edit_note_outlined,
+      'place_admission' || 'bed_here' => Icons.bed_outlined,
+      'print' => Icons.print_outlined,
+      'open_report' || 'open_document' => Icons.description_outlined,
+      'assign_nurse' => Icons.person_add_alt_outlined,
+      'collect_specimen' || 'receive_specimen' => Icons.science_outlined,
+      'verify_result' || 'sign_note' => Icons.fact_check_outlined,
+      String c when c.startsWith('update_') || c.startsWith('save_') =>
+        Icons.edit_outlined,
+      _ => Icons.arrow_forward_rounded,
+    }, size: 20);
+    final label = Text(action.label, textAlign: TextAlign.center);
+    final run = controller.saving || (doctorQueue && checkingConsultation)
+        ? null
+        : () => _act(action, row);
+    if (const {
+      'start_consultation',
+      'resume_visit',
+      'call',
+      'accept_nursing_work',
+      'assign_nurse',
+      'review_result',
+    }.contains(action.command)) {
+      return FilledButton.icon(onPressed: run, icon: icon, label: label);
+    }
+    return OutlinedButton.icon(onPressed: run, icon: icon, label: label);
   }
 
   Widget _actions(HmsRecord row) {
@@ -1017,6 +1233,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   );
 
   Future<void> _act(WorkAction action, [HmsRecord? selectedRow]) async {
+    if (_leaving || controller.saving) return;
     final isAlert = page.table == 'notification_board' && selectedRow != null;
     if (!isAlert &&
         selectedRow != null &&
@@ -1026,6 +1243,17 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
     final record = isAlert ? await _currentAlert(selectedRow) : selectedRow;
     if (!mounted || _leaving || (isAlert && record == null)) return;
+    if (doctorQueue &&
+        !widget.preview &&
+        record != null &&
+        const {
+          'call',
+          'start_consultation',
+          'resume_visit',
+        }.contains(action.command)) {
+      await _doctorStep(action, record);
+      return;
+    }
     if (action.command == 'open_notice' || action.command == 'review_notice') {
       await _openWork(record!, review: action.command == 'review_notice');
       return;
@@ -1264,11 +1492,16 @@ bool canShowAction(
     case 'complete_visit':
     case 'approve_admission':
     case 'start_consultation':
+      return role == UserRole.doctor &&
+          row.text('status') == 'open' &&
+          row.text('doctor_id') == staffId;
     case 'discharge':
-      return row.text('doctor_id') == staffId;
+      return role == UserRole.doctor && row.text('doctor_id') == staffId;
     case 'call':
-      return row.text('doctor_id').isNotEmpty &&
-          (role == UserRole.receptionist || row.text('doctor_id') == staffId);
+      return row.text('status') == 'open' &&
+          row.text('doctor_id').isNotEmpty &&
+          (role == UserRole.receptionist ||
+              (role == UserRole.doctor && row.text('doctor_id') == staffId));
     case 'print_token':
       return row.text('token_number').isNotEmpty;
     case 'transfer_bed':

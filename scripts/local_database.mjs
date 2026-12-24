@@ -25,6 +25,8 @@ export async function upgradePractice(db){
  if(!procedures.has_125)await db.exec(await readFile('supabase/migrations/125_doctor_procedures.sql','utf8'));
  const {rows:[billing]}=await db.query("select to_regclass('finance.invoice_review') is not null as has_126");
  if(!billing.has_126)await db.exec(await readFile('supabase/migrations/126_billing_workflows.sql','utf8'));
+ const {rows:[rooms]}=await db.query("select atttypid='integer'::regtype as has_127 from pg_attribute where attrelid='hospital.rooms'::regclass and attname='room_number'");
+ if(!rooms.has_127)await db.exec(await readFile('supabase/migrations/127_room_numbers_and_quantities.sql','utf8'));
 }
 
 // Local fixtures explicitly read the complete invoice before testing issuance.

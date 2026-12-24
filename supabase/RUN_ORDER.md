@@ -1,8 +1,8 @@
 # SQL Editor run order — fresh staff-only database
 
-For a fresh project, use migration files 100 through 126 in numeric order. The [designated staging project](../Documents/findings%20solutions/Done%20work/Deployment.md) reached 123 on 23 December 2026 and [126 on 24 December](../Documents/findings%20solutions/Done%20work/Deployment-126.md). Do not replay earlier migrations on that project. Check [installed objects](../docs/POST_MIGRATION_CHECK.sql) and [staging access](../docs/WEB_STAGING_CHECK.sql) before any further upgrade.
+For a fresh project, use migration files 100 through 127 in numeric order. The [designated staging project](../Documents/findings%20solutions/Done%20work/Deployment.md) reached 123 on 23 December 2026 and [126 on 24 December](../Documents/findings%20solutions/Done%20work/Deployment-126.md). [Revision 127](../docs/ROOM_AND_TYPE_REVIEW.md) is installed there too. Do not replay earlier migrations on that project. Check [installed objects](../docs/POST_MIGRATION_CHECK.sql) and [staging access](../docs/WEB_STAGING_CHECK.sql) before any further upgrade.
 
-At 126, the [schema contract](../docs/schema_contract.json) covers **39 application tables** and **119 foreign keys**. [SCHEMA_CONSTRAINTS.json](../docs/SCHEMA_CONSTRAINTS.json) records the locally installed constraints. For a comparison at 123, set the target in the catalog check to 123 and stop at the 123 boundary in the orphan check. The foreign key reference includes nine relationships introduced after 123.
+At 127, the [schema contract](../docs/schema_contract.json) covers **39 application tables** and **119 foreign keys**. [SCHEMA_CONSTRAINTS.json](../docs/SCHEMA_CONSTRAINTS.json) records the locally installed constraints. For a comparison at 123, set the target in the catalog check to 123 and stop at the 123 boundary in the orphan check. The foreign key reference includes nine relationships introduced after 123.
 
 For a new installation, wait for all 24 transactions to commit before provisioning staff or exposing schemas. Earlier files call helpers installed by 108. For an existing project, check the installed versions and run only the missing migrations. The [orphan diagnostics](../docs/DATABASE_ORPHAN_CHECK.sql) are read-only.
 
@@ -228,3 +228,15 @@ Apply [120](migrations/120_ward_assignment.sql) after 119. The matching head nur
 2. Pause writes. Apply [124](migrations/124_patient_identity.sql) for staff search, identity and document lists, [125](migrations/125_doctor_procedures.sql) for order checks and procedures, then [126](migrations/126_billing_workflows.sql) for numbering, tariffs, settlement and reviews. Each file commits separately. Inspect installed objects after any interruption. Do not replay committed steps.
 3. Run the [catalog check](../docs/POST_MIGRATION_CHECK.sql) with target 126, the [orphan check](../docs/DATABASE_ORPHAN_CHECK.sql), [billing reconciliation](../docs/BILLING_RECONCILIATION.sql) and [web checks](../docs/WEB_STAGING_CHECK.sql). Compare inherited constraints separately. Review any older multiple visit fees before issuing drafts. Preserve historical prices and names of original printed references.
 4. Test the matching client with separate staff sessions. Check a patient correction during order signing, an expired document link, an edited draft during issue, a second-person refund and the resulting PDFs. Older builds lack the required invoice revision and total. Keep old clients offline during cutover. On failure, restore the rehearsed backup and its matching client together.
+
+## 127 Room numbers and quantities
+
+Pause writes and back up the database before applying [127](migrations/127_room_numbers_and_quantities.sql) on a separate revision 126 installation. Review this query with ward administrators first.
+
+```sql
+select ward_id, id, room_number from hospital.rooms
+where room_number !~ '^[1-9][0-9]{0,3}$'
+order by ward_id, room_number;
+```
+
+Resolve each flagged label with a unique number in its ward. Preserve IDs and bed links. The migration stops on unresolved labels and quantities that would lose precision. It recreates dependent views in one transaction and requires their owner to run the migration. Review any extra dependencies or nonstandard permissions before retrying. Run [the type checks](../docs/ROOM_AND_TYPE_CHECK.sql), the orphan checks and billing reconciliation after committing. Deploy the matching web client.

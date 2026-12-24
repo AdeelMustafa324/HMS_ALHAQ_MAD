@@ -31,7 +31,7 @@ await sessions(roles,async db=>{
  const test=await admin('test','save_service',{name:'DEMO Instrument check',code:'QA-TEST',type:'lab',price:'500.00',department_id:laboratory,status:'active'});
  const ward_id=await admin('ward','save_ward',{name:'DEMO Ward A',department_id,head_nurse_id:accounts.head_nurse.id,status:'active'});
  for(const i of [1,2]){
-  const room_id=await admin('room'+i,'save_room',{ward_id,room_number:'QA-'+i,category:'general',daily_rate:String(1000*i),status:'active'});
+  const room_id=await admin('room'+i,'save_room',{ward_id,room_number:i,category:'general',daily_rate:String(1000*i),status:'active'});
   await admin('bed'+i,'save_bed',{room_id,bed_number:'QA-'+i,operational_status:'available'});
  }
  for(const name of ['nurse','relief']){

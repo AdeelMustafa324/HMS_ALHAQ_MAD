@@ -144,7 +144,7 @@ export async function testIntegrity({db,cmd,as,ids,dept,ipd,patient,service,repo
   const w1=await cmd('admin','hospital','save_ward',{name:'Transfer source',department_id:dept,head_nurse_id:ids.head_nurse,status:'active'});
   const w2=await cmd('admin','hospital','save_ward',{name:'Transfer destination',department_id:dept,head_nurse_id:ids.head_nurse,status:'active'});
   const room=async(w,n)=>cmd('admin','hospital','save_room',{ward_id:w,room_number:n,category:'general',daily_rate:'150',status:'active'});
-  const r1=await room(w1,'S'),r2=await room(w2,'D');
+  const r1=await room(w1,1),r2=await room(w2,1);
   const b1=await cmd('admin','hospital','save_bed',{room_id:r1,bed_number:'S',operational_status:'available'}),b2=await cmd('admin','hospital','save_bed',{room_id:r2,bed_number:'D',operational_status:'available'});
   await cmd('admin','hospital','set_nurse_ward',{ward_id:w1,nurse_id:ids.nurse,status:'active'});
   const allocation=await cmd('receptionist','patient','allocate_bed',{encounter_id:child,bed_id:b1});await cmd('receptionist','patient','occupy_bed',{id:allocation});

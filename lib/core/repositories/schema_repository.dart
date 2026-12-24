@@ -242,7 +242,7 @@ final class SupabaseDataGateway implements DataGateway {
     if (error is PostgrestException) {
       if (error.code == '23505') {
         if (error.message.contains('doctor_consultation_unique')) {
-          return 'Finish your current consultation before starting another.';
+          return 'A consultation is already open. Cancel, then tap Resume in My Patients to finish that visit first.';
         }
         return 'This record already exists or another user just claimed it. Refresh and try again.';
       }

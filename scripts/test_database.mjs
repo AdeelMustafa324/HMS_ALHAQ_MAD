@@ -60,12 +60,18 @@ try{
  await as('admin');
  assert.equal((await db.query('select bed_capacity from hospital.rooms where id=$1',[room])).rows[0].bed_capacity,4);
  const capWard=await command('admin','hospital','save_ward',{name:'Capacity test ward',department_id:dept,status:'active'});
- const roomInput={ward_id:capWard,room_number:'QA-2',category:'general',daily_rate:200,status:'active'};
+ const roomInput={ward_id:capWard,room_number:2,category:'general',daily_rate:200,status:'active'};
  const setup=(action,body,request)=>command('admin','hospital',action,body,request);
  const invalid=(action,body,pattern)=>rejects('admin','hospital',action,body,pattern);
  for (const patch of [{room_number:'q'.repeat(20)},{category:'abc123'},{daily_rate:'111111111111'},{bed_capacity:0},{bed_capacity:51}])
    await invalid('save_room',{...roomInput,...patch},/room|rate|beds/);
  const target=await setup('save_room',{...roomInput,bed_capacity:2},'capacity-create');
+ for(const room_number of ['A','QA-2','001','0','-1','1.2',' 1','',10000,0,-1,1.25,null]) {
+   await invalid('save_room',{...roomInput,room_number},/room number/i);
+   await invalid('save_room',{...roomInput,id:target,room_number},/room number/i);
+ }
+ await invalid('save_room',{...roomInput,room_number:'2'},/already in use/);
+ assert.equal((await db.query('select room_number from hospital.rooms where id=$1',[target])).rows[0].room_number,2);
  const add=n=>({room_id:target,bed_number:n,operational_status:'available'});
  await invalid('save_bed',add('111111111111111111'),/bed number/);
  const firstBed=await setup('save_bed',add('A'));
@@ -191,13 +197,14 @@ try{
 
  // Fractional quantities must yield a payable, two-decimal invoice balance.
  const fractionalOrder=await command('doctor','clinical','create_order',{encounter_id:ipd,order_type:'nursing_task',priority:'routine'});
- const fractionalItem=await command('doctor','clinical','add_order_item',{order_id:fractionalOrder,service_id:service,instructions:'Synthetic fractional unit',quantity:'0.333333'});
+ await rejects('doctor','clinical','add_order_item',{order_id:fractionalOrder,service_id:service,quantity:'0.333333'},/4 decimal/);
+ const fractionalItem=await command('doctor','clinical','add_order_item',{order_id:fractionalOrder,service_id:service,instructions:'Synthetic fractional unit',quantity:'0.3333'});
  await command('doctor','clinical','sign_order',{id:fractionalOrder});await command('nurse','clinical','complete_task',{id:fractionalItem});
  const fractionalInvoice=await command('billing','finance','create_invoice',{encounter_id:ipd});
  await command('billing','finance','add_charge',{id:fractionalItem,invoice_id:fractionalInvoice});
  await command('billing','finance','issue_invoice',await reviewedInvoice(db,fractionalInvoice));
  const fractionalDues=(await db.query('select total,due from finance.invoice_dues where id=$1',[fractionalInvoice])).rows[0];
- assert.equal(fractionalDues.total,'166.67');assert.equal(fractionalDues.due,'0.00');
+ assert.equal(fractionalDues.total,'166.65');assert.equal(fractionalDues.due,'0.00');
  // Exercise the actual storage policy SQL against a minimal Storage catalog.
  await as('nurse');
  const documentPath=`${ipd}/synthetic.pdf`;

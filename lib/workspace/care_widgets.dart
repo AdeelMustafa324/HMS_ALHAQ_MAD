@@ -35,6 +35,7 @@ String careValue(String field, String value) {
     'net_received' ||
     'gross_applied' ||
     'unit_price' ||
+    'daily_rate' ||
     'tax' ||
     'discount' ||
     'line_total' ||
@@ -372,6 +373,13 @@ Map<String, Map<String, dynamic>> careFilters(String table, String role) {
       'Assigned to me': {'my_work': true},
       'Overdue': {'overdue': true},
       'History': {'outstanding': false},
+    },
+    'encounter_board' when role == 'doctor' => const {
+      'All visits': all,
+      'Waiting list': {'status': 'open', 'queue_status': 'waiting'},
+      'Called': {'status': 'open', 'queue_status': 'called'},
+      'Admitted': {'status': 'admitted'},
+      'Completed': {'status': 'completed'},
     },
     'encounter_board' when role == 'receptionist' => const {
       'Active': {'queue_rank': 0, 'status': 'open'},

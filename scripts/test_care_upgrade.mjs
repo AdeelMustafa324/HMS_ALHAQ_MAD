@@ -90,8 +90,21 @@ try{
   const legacy=await care('amend_order',amendment);
   assert.deepEqual(await inspect(),[]);
   const before=await one('select count(*) patients,(select count(*) from patient.encounters) visits from patient.patients');
+  // An unknown label must stop the conversion without renumbering a room or losing a bed.
+  const ward_id=await command('admin','hospital','save_ward',{name:'Upgrade ward',department_id:dept,status:'active'});
+  const original={ward_id,room_number:'B-5',category:'general',daily_rate:150,status:'active'};
+  const room_id=await command('admin','hospital','save_room',original);
+  const bed=await command('admin','hospital','save_bed',{room_id,bed_number:'B-5',operational_status:'available'});
+  await db.exec('reset role');
+  await assert.rejects(()=>upgradePractice(db),/Resolve nonnumeric/);
+  await db.exec('rollback');
+  const location=()=>one('select room_number,room_id,bed_number from hospital.rooms r join hospital.beds b on b.room_id=r.id where b.id=$1',[bed]);
+  assert.deepEqual(await location(),{room_number:'B-5',room_id,bed_number:'B-5'});
+  await command('admin','hospital','save_room',{...original,id:room_id,room_number:'505'});
+  await db.exec('reset role');
   await upgradePractice(db);
   await upgradePractice(db);
+  assert.deepEqual(await location(),{room_number:505,room_id,bed_number:'B-5'});
   assert.deepEqual(await itemColumns(),originalColumns);
   assert.deepEqual(await one('select count(*) patients,(select count(*) from patient.encounters) visits from patient.patients'),before);
   assert.equal((await one('select status from clinical.consultations where id=$1',[request])).status,'requested');

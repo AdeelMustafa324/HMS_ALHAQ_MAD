@@ -1849,6 +1849,12 @@
   },
   {
     "table": "hospital.rooms",
+    "name": "room_number_range",
+    "type": "c",
+    "definition": "CHECK (((room_number >= 1) AND (room_number <= 9999)))"
+  },
+  {
+    "table": "hospital.rooms",
     "name": "rooms_bed_capacity_not_null",
     "type": "n",
     "definition": "NOT NULL bed_capacity"

@@ -338,7 +338,7 @@ try{
     const linked=await get();
     assert.equal(linked.status,'booked');
     await db.exec('reset role');
-    await db.query("update patient.appointments set scheduled_at=now()-interval '2 hours',end_at=now()-interval '90 minutes' where id=$1",[linked.appointment_id]);
+    await db.query("update patient.appointments set scheduled_at=now()-interval '3 days',end_at=now()-interval '3 days'+interval '30 minutes' where id=$1",[linked.appointment_id]);
     await rec('missed_appointment',{id:linked.appointment_id,reason:'Confirmed no arrival'});
     const again=await get();
     assert.equal(again.id,f.id);

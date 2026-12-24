@@ -96,7 +96,7 @@ export async function runRegressionTests(c){
  });
  await check('A13_cross_department_transfer_rejected_without_loss',async()=>{
   await db.query("update patient.encounters set status='admitted',ended_at=null where id=$1",[ipd]);
-  await db.exec('set role authenticated');const d=await cmd('admin','hospital','save_department',{name:'Other',code:'OTHER',status:'active'});const w=await cmd('admin','hospital','save_ward',{name:'Other',department_id:d,status:'active'});const r=await cmd('admin','hospital','save_room',{ward_id:w,room_number:'X',category:'general',daily_rate:'200',status:'active'});const b=await cmd('admin','hospital','save_bed',{room_id:r,bed_number:'X',operational_status:'available'});
+  await db.exec('set role authenticated');const d=await cmd('admin','hospital','save_department',{name:'Other',code:'OTHER',status:'active'});const w=await cmd('admin','hospital','save_ward',{name:'Other',department_id:d,status:'active'});const r=await cmd('admin','hospital','save_room',{ward_id:w,room_number:1,category:'general',daily_rate:'200',status:'active'});const b=await cmd('admin','hospital','save_bed',{room_id:r,bed_number:'X',operational_status:'available'});
   await as('receptionist');const a=(await db.query('select id from patient.bed_allocations where encounter_id=$1 and end_at is null',[ipd])).rows[0].id;
   await failure(()=>cmd('receptionist','patient','transfer_bed',{id:a,bed_id:b,reason:'Denied'}),/Cross-department/);assert.equal((await db.query('select nurse_id from patient.encounters where id=$1',[ipd])).rows[0].nurse_id,ids.nurse);
  });

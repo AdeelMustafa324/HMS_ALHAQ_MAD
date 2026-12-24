@@ -155,10 +155,14 @@ class DashboardPanel extends StatefulWidget {
     required this.gateway,
     required this.metrics,
     required this.preview,
+    this.openPage,
+    this.onRefresh,
   });
   final DataGateway gateway;
   final List<HmsRecord> metrics;
   final bool preview;
+  final ValueChanged<String>? openPage;
+  final Future<void> Function()? onRefresh;
   @override
   State<DashboardPanel> createState() => _DashboardPanelState();
 }
@@ -192,6 +196,8 @@ class _DashboardPanelState extends State<DashboardPanel> {
     setState(() {
       loading = false;
       error = null;
+      wards = [];
+      audit = [];
       if (values[0] case AppSuccess<List<HmsRecord>>(:final data)) {
         wards = data;
       }
@@ -206,74 +212,284 @@ class _DashboardPanelState extends State<DashboardPanel> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(20),
-    children: [
-      if (loading) const LinearProgressIndicator(),
-      if (error != null)
-        ListTile(
-          title: Text(error!),
-          trailing: TextButton(onPressed: load, child: const Text('Retry')),
-        ),
-      if (widget.metrics.isEmpty)
-        const Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('No records yet', textAlign: TextAlign.center),
-        ),
-      Wrap(
-        spacing: 12,
-        runSpacing: 12,
+  String _value(HmsRecord metric) {
+    final raw = metric.text('value');
+    if (raw.isEmpty) return '—';
+    final parts = raw.split('.');
+    parts[0] = parts[0].replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ',',
+    );
+    return parts.join('.');
+  }
+
+  Widget _heading(String title, {String? link, String? table}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 8),
+      child: Row(
         children: [
-          for (final metric in widget.metrics)
-            SizedBox(
-              width: 220,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        metric.text('metric'),
-                        style: const TextStyle(color: Color(0xFF64748B)),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        metric.text('value'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 30,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (link != null && table != null && widget.openPage != null)
+            TextButton(
+              onPressed: () => widget.openPage!(table),
+              child: Text(link),
             ),
         ],
       ),
-      const SizedBox(height: 24),
-      Text('Ward occupancy', style: Theme.of(context).textTheme.titleLarge),
-      if (wards.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 16),
-          child: Text('Ward summaries appear after setup.'),
-        ),
-      for (final ward in wards) WardSummaryCard(ward),
-      const SizedBox(height: 24),
-      Text('Recent activity', style: Theme.of(context).textTheme.titleLarge),
-      for (final event in audit.take(8))
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.history),
-          title: Text(
-            '${humanLabel(event.text('action'))} / ${event.text('table_name')}',
-          ),
-          subtitle: Text(displayValue(event.text('created_at'))),
-        ),
-    ],
+    );
+  }
+
+  Widget _overview(List<HmsRecord> metrics) => Container(
+    decoration: BoxDecoration(
+      color: const Color(0xff0e3949),
+      borderRadius: BorderRadius.circular(18),
+    ),
+    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final tiny =
+            constraints.maxWidth <
+            17 * MediaQuery.textScalerOf(context).scale(14);
+        return Wrap(
+          spacing: 6,
+          runSpacing: 12,
+          children: [
+            for (final row in metrics)
+              SizedBox(
+                width: tiny
+                    ? constraints.maxWidth
+                    : (constraints.maxWidth - 6 * (metrics.length - 1)) /
+                          metrics.length,
+                child: tiny
+                    ? Row(
+                        children: [
+                          Expanded(child: _metricLabel(row)),
+                          _metricCount(row),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _metricCount(row),
+                          const SizedBox(height: 2),
+                          _metricLabel(row),
+                        ],
+                      ),
+              ),
+          ],
+        );
+      },
+    ),
   );
+
+  Widget _metricLabel(HmsRecord row) => Text(
+    row.text('metric'),
+    style: const TextStyle(color: Color(0xffd0e9ed), fontSize: 13),
+  );
+  Widget _metricCount(HmsRecord row) => Text(
+    _value(row),
+    style: const TextStyle(
+      color: Colors.white,
+      fontSize: 26,
+      fontWeight: FontWeight.w700,
+    ),
+  );
+
+  Widget _setup() {
+    const links = [
+      ('wards', 'Wards', Icons.domain_outlined),
+      ('rooms', 'Rooms', Icons.meeting_room_outlined),
+      ('beds', 'Beds', Icons.bed_outlined),
+      ('profiles', 'Staff', Icons.badge_outlined),
+      ('departments', 'Departments', Icons.account_tree_outlined),
+      ('services', 'Prices', Icons.sell_outlined),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final min = MediaQuery.textScalerOf(context).scale(146);
+        final count = width >= min * 6
+            ? 6
+            : width >= min * 3
+            ? 3
+            : width >= min * 2
+            ? 2
+            : 1;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (table, label, icon) in links)
+              SizedBox(
+                width: (width - (count - 1) * 8) / count,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                  ),
+                  onPressed: () => widget.openPage!(table),
+                  label: Text(label),
+                  icon: Icon(icon, size: 20),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _metricLine(HmsRecord metric) {
+    final money = metric.id == 'cash';
+    final title = money ? 'Cash received today' : metric.text('metric');
+    final value = '${money ? "PKR " : ""}${_value(metric)}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(226) ||
+              value.length > 14;
+          final amount = Text(
+            value,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          );
+          return stacked
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(title), amount],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: Text(title)),
+                    const SizedBox(width: 8),
+                    amount,
+                  ],
+                );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = {for (final metric in widget.metrics) metric.id: metric};
+    List<HmsRecord> takeMetrics(List<String> keys) => [
+      for (final key in keys)
+        if (metrics.remove(key) case final HmsRecord row) row,
+    ];
+    final overview = takeMetrics(['visits', 'waiting', 'admitted']);
+    final beds = takeMetrics(['available', 'occupied']);
+    final operations = [
+      ...takeMetrics(['lab', 'unbilled', 'cash']),
+      ...metrics.values,
+    ];
+    final mobile = MediaQuery.sizeOf(context).width < 600;
+    final content = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(mobile ? 14 : 24, 14, mobile ? 14 : 24, 32),
+      children: [
+        if (loading) const LinearProgressIndicator(),
+        if (error != null)
+          ListTile(
+            title: Text(error!),
+            trailing: TextButton(onPressed: load, child: const Text('Retry')),
+          ),
+        if (widget.metrics.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('No records yet', textAlign: TextAlign.center),
+          ),
+        if (overview.isNotEmpty) _overview(overview),
+        if (beds.isNotEmpty)
+          Card(
+            margin: const EdgeInsets.only(top: 10),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: widget.openPage == null
+                  ? null
+                  : () => widget.openPage!('ward_summary'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 14,
+                ),
+                child: Row(
+                  children: [
+                    for (final row in beds)
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              row.text('metric'),
+                              style: const TextStyle(color: Color(0xff456171)),
+                            ),
+                            Text(
+                              _value(row),
+                              style: const TextStyle(
+                                fontSize: 23,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xff006d69),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (widget.openPage != null)
+                      const Icon(Icons.chevron_right),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (widget.openPage != null) ...[_heading('Hospital setup'), _setup()],
+        if (operations.isNotEmpty) ...[
+          _heading('Laboratory and billing'),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final (index, metric) in operations.indexed) ...[
+                  if (index > 0) const Divider(height: 1),
+                  _metricLine(metric),
+                ],
+              ],
+            ),
+          ),
+        ],
+        _heading('Ward occupancy', link: 'All wards', table: 'ward_summary'),
+        if (wards.isEmpty && error == null && !loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text('Ward summaries appear after setup.'),
+          ),
+        for (final ward in wards) WardSummaryCard(ward),
+        _heading('Recent activity', link: 'Audit log', table: 'audit_logs'),
+        for (final event in audit.take(8))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.history),
+            title: Text(
+              '${humanLabel(event.text('action'))} · ${humanLabel(event.text('table_name').split('.').last)}',
+            ),
+            subtitle: Text(displayValue(event.text('created_at'))),
+          ),
+      ],
+    );
+    return widget.onRefresh == null
+        ? content
+        : RefreshIndicator(onRefresh: widget.onRefresh!, child: content);
+  }
 }
 
 class WardSummaryCard extends StatelessWidget {

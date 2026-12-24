@@ -19,8 +19,8 @@ const setup = {
     {id:'lab',name:'DEMO Laboratory',code:'LAB',status:'active'},
     {id:'old',name:'Old Clinic',code:'OLD',status:'inactive'}],
   wards:[{id:'w',department_id:'med',name:'DEMO Ward A',status:'active'}],
-  rooms:[{id:'full',room_number:'QA-1',ward_id:'w',category:'general',status:'active',daily_rate:1000},
-    {id:'open',room_number:'QA-2',ward_id:'w',category:'general',status:'active',daily_rate:1500}],
+  rooms:[{id:'full',room_number:801,ward_id:'w',category:'general',status:'active',daily_rate:1000},
+    {id:'open',room_number:802,ward_id:'w',category:'general',status:'active',daily_rate:1500}],
   beds:Array.from({length:4},(_,i)=>({id:'b'+i,room_id:'full',bed_number:String(i+1),operational_status:i===3?'maintenance':'available'})),
   audit_logs:[{id:'private-audit-id',user_id:user.id,action:'command',table_name:'patient',record_key:'internal-key:core',
     changes:{action:'print',result:{id:'internal-patient-id'},fingerprint:'private-hash'},created_at:'2026-12-21T13:26:00Z'}],
@@ -43,6 +43,7 @@ await page.route('**/*',async route=>{
     if(url.pathname.endsWith('hms_command')){
       const {p_action,p_payload}=req.postDataJSON();
       assert.equal(p_action,'save_room');
+      assert.equal(p_payload.room_number,802);
       assert.equal(p_payload.bed_capacity,2);
       json={id:'open'};
     }
@@ -120,7 +121,8 @@ try {
   await field('Bed capacity').click();
   await page.waitForTimeout(200);
   assert.equal(await page.evaluate(()=>document.activeElement.value),'4');
-  await enter('Room number','qqqqqqqqqq');
+  await enter('Room number','QA-2');
+  assert.match(await snapshotOf(),/room number from 1 to 9999/);
   await enter('Daily rate','111111111111');
   assert.match(await snapshotOf(),/Edit rejected.*6 digits/);
   await picture('room');
@@ -134,11 +136,11 @@ try {
   await click('Beds');
   await click('Add bed');
   await click('Choose Room');
-  await page.getByText('QA-2',{exact:false}).first().waitFor({state:'attached'});
-  assert.doesNotMatch(await snapshotOf(),/QA-1/);
+  await page.getByText('802',{exact:false}).first().waitFor({state:'attached'});
+  assert.doesNotMatch(await snapshotOf(),/801/);
   assert.match(await snapshotOf(),/0 of 2 beds/);
   await picture('bed-picker');
-  await page.getByText('QA-2',{exact:false}).first().click();
+  await page.getByText('802',{exact:false}).first().click();
   await enter('Bed number','1111111111111111');
   assert.match(await snapshotOf(),/short bed label/);
   await enter('Bed number','2');

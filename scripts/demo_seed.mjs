@@ -70,7 +70,7 @@ export async function seed({admin,service,key,staffPassword}){
   const ward=await hospital('ward','save_ward',{department_id:dept,name:'DEMO Ward',head_nurse_id:users.headnurse?.id,status:'active'});
   let bed;
   for(const i of [1,2]){
-   const room=await hospital('room-'+i,'save_room',{ward_id:ward,room_number:'DEMO-'+i,category:'general',daily_rate:'2000',status:'active'});
+   const room=await hospital('room-'+i,'save_room',{ward_id:ward,room_number:i,category:'general',daily_rate:'2000',status:'active'});
    const item=await hospital('bed-'+i,'save_bed',{room_id:room,bed_number:'DEMO-'+i,operational_status:'available'});
    if(i===1)bed=item;
   }

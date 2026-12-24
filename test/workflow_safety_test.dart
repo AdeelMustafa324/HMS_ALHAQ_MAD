@@ -217,10 +217,10 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Call patient'));
     await tester.pumpAndSettle();
     expect(find.text('Connection interrupted. Retry.'), findsOneWidget);
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Call patient'));
     await tester.pumpAndSettle();
     expect(gateway.calls, hasLength(2));
     expect(gateway.calls[0]['request_id'], gateway.calls[1]['request_id']);

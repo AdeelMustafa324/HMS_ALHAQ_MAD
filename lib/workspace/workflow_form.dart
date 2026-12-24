@@ -600,7 +600,11 @@ class _WorkflowFormState extends State<WorkflowForm> {
     canPop: !saving && !restoringDraft && draft?.writeFailed != true,
     child: AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      title: Text(widget.action.label),
+      title: Text(switch (command) {
+        'call' => 'Call this patient?',
+        'start_consultation' => 'Patient called',
+        _ => widget.action.label,
+      }),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -649,6 +653,14 @@ class _WorkflowFormState extends State<WorkflowForm> {
                     label: const Text('Patient unavailable. Retry lookup'),
                   ),
                 if (patientContext != null) PatientBanner(patientContext!),
+                if (command == 'call')
+                  const Text(
+                    'This marks the patient as called in the queue. Start the consultation when the patient arrives.',
+                  ),
+                if (command == 'start_consultation')
+                  const Text(
+                    'Check the patient’s name and medical record number before you begin.',
+                  ),
                 if (widget.action.confirm && !updatedReview)
                   if (careConfirmation(command) case final String message)
                     Padding(
@@ -1018,6 +1030,10 @@ class _WorkflowFormState extends State<WorkflowForm> {
                 ? 'Issue updated invoice'
                 : command == 'check_in'
                 ? 'Check in'
+                : command == 'call' || command == 'start_consultation'
+                ? widget.action.label
+                : command == 'save_note' && pinnedKey == 'encounter_id'
+                ? 'Save draft'
                 : command == 'reconcile_dose'
                 ? 'Verify record'
                 : command == 'reply_consult'

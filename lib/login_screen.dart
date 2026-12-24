@@ -82,17 +82,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 480;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(compact ? 12 : 24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 450),
             child: Card(
               elevation: 0,
               child: Padding(
-                padding: const EdgeInsets.all(32),
+                padding: EdgeInsets.all(compact ? 20 : 32),
                 child: AutofillGroup(
                   child: Form(
                     key: _formKey,
@@ -102,7 +102,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         const Icon(
                           Icons.local_hospital,
                           size: 64,
-                          color: Color(0xFF2563EB),
+                          color: Color(0xFF006D69),
                         ),
                         const SizedBox(height: 16),
                         const Text(
@@ -111,7 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF1E3A8A),
+                            color: Color(0xFF0E2D40),
                           ),
                         ),
                         const SizedBox(height: 6),

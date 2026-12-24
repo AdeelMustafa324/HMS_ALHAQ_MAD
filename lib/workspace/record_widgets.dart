@@ -165,9 +165,13 @@ class PatientBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       margin: EdgeInsets.only(bottom: compact ? 6 : 16),
-      padding: EdgeInsets.all(compact ? 10 : 14),
+      padding: compact
+          ? const EdgeInsets.only(right: 4)
+          : const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark
+        color: compact
+            ? Colors.transparent
+            : Theme.of(context).brightness == Brightness.dark
             ? const Color(0xff173149)
             : const Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(12),
@@ -177,10 +181,10 @@ class PatientBanner extends StatelessWidget {
         children: [
           Text(
             patient.patientName,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
           ),
           const SizedBox(height: 6),
-          Text(details.where((v) => v.isNotEmpty).join(' / ')),
+          Text(details.where((v) => v.isNotEmpty).join(' · ')),
           if (patient.values['triage_review'] == true)
             const StatusChip('Review triage'),
           if (patient.text('allergy_status').isNotEmpty) ...[

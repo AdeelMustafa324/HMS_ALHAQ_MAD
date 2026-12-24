@@ -3,14 +3,15 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 
 const suites = {
+  consultation: [['test_consultation_web.mjs']],
   care: [['test_practice.mjs', '--ephemeral'], ['test_care_web.mjs']],
   results: [['test_results_web.mjs']],
   billing: [['test_billing_web.mjs']],
   mobile: [['test_mobile_catalog.mjs']],
 };
 const selection = process.argv.slice(2);
-for (const name of selection.length ? selection : ['care', 'results', 'billing']) {
-  if (!Object.hasOwn(suites, name)) throw new Error('Choose care, results, billing or mobile');
+for (const name of selection.length ? selection : ['consultation', 'care', 'results', 'billing']) {
+  if (!Object.hasOwn(suites, name)) throw new Error('Choose ' + Object.keys(suites).join(', '));
   const server = spawn(process.execPath, ['scripts/practice_server.mjs', '--ephemeral'],
     {stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true});
   const closed = once(server, 'close');

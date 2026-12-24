@@ -49,6 +49,11 @@ extension _CareNavigation on _WorkspaceShellState {
           ],
           if (role == UserRole.nurse)
             const WorkAction('Record observations', 'triage_here', row: true),
+          if (role == UserRole.doctor &&
+              mine &&
+              row.text('status') == 'open' &&
+              row.text('queue_status') == 'in_consultation')
+            const WorkAction('Open consultation', 'resume_visit', row: true),
           if (role == UserRole.doctor && mine) ...const [
             WorkAction('Write note', 'note_here', row: true),
             WorkAction('Create order', 'order_here', row: true),
@@ -65,7 +70,15 @@ extension _CareNavigation on _WorkspaceShellState {
   WorkAction? _primary(HmsRecord row) {
     final shortcuts = _shortcuts(row);
     final candidates = page.actions.where(
-      (a) => canShowAction(a, row, role, widget.profile.id),
+      (a) =>
+          !(SupabaseConfig.practice && a.edge) &&
+          canShowAction(
+            a,
+            row,
+            role,
+            widget.profile.id,
+            invoiceStatus: row.text('invoice_status'),
+          ),
     );
     for (final command in [
       'open_notice',
@@ -76,6 +89,9 @@ extension _CareNavigation on _WorkspaceShellState {
       'review_result',
       'open_report',
       'collect_specimen',
+      'receive_specimen',
+      'verify_result',
+      'release_result',
       'accept_handover',
       'reassign',
       'visit_here',
@@ -83,12 +99,14 @@ extension _CareNavigation on _WorkspaceShellState {
       'place_admission',
       'resume_draft',
       'resume_invoice',
+      'add_charge',
       'review_bed_day',
       'request_correction',
       'approve_billing',
       'reconcile_dose',
       'accept_nursing_work',
       'assign_nurse',
+      'resume_visit',
       'start_consultation',
       'call',
       'check_in',
@@ -103,6 +121,20 @@ extension _CareNavigation on _WorkspaceShellState {
       'triage_here',
       'note_here',
       'reschedule_appointment',
+      'sign_note',
+      'open_document',
+      'update_profile',
+      'update_doctor',
+      'save_department',
+      'update_service',
+      'save_ward',
+      'save_room',
+      'save_bed',
+      'set_nurse_ward',
+      'occupy_bed',
+      'release_bed',
+      'allocate_payment',
+      'print',
     ]) {
       for (final action in [...shortcuts, ...candidates]) {
         if (action.command != command) continue;
@@ -248,8 +280,15 @@ extension _CareNavigation on _WorkspaceShellState {
     final saved = receipt;
     if (saved?.resumedDraft == true) {
       _notice('Existing draft resumed.');
-    } else if (saved?.existingTicket != true) {
+    } else if (saved?.existingTicket != true &&
+        !(doctorQueue &&
+            const {'call', 'start_consultation'}.contains(action.command))) {
       _notice(switch (action.command) {
+        'call' =>
+          'Patient called. The assigned doctor can start the consultation.',
+        'complete_visit' => 'Visit completed.',
+        'save_note' => 'Draft saved. Review and sign it when ready.',
+        'sign_note' => 'Note signed.',
         'request_split' || 'request_correction' =>
           'Request sent to Billing Approvals for a different staff member.',
         'approve_billing' =>
@@ -260,9 +299,33 @@ extension _CareNavigation on _WorkspaceShellState {
         _ => '${action.label} saved.',
       });
     }
-    await _load(reset: false);
+    final moveToCalled =
+        doctorQueue &&
+        action.command == 'call' &&
+        selectedFilter == 'Waiting list' &&
+        focusedWork == null;
+    if (moveToCalled) selectedFilter = 'Called';
+    await _load(reset: moveToCalled);
     if (!mounted || _leaving || saved == null || !continueFlow) return true;
-    if (action.command == 'create_invoice') {
+    if (action.command == 'save_note' &&
+        doctorQueue &&
+        pin?.$1 == 'encounter_id' &&
+        currentConsultation?.id == pin?.$2.id) {
+      final note = await _find('clinical', 'note_board', saved.id);
+      final sign = notesPage(false).actions
+          .firstWhere((a) => a.command == 'sign_note');
+      if (mounted &&
+          !_leaving &&
+          doctorQueue &&
+          note != null &&
+          note.id == saved.id &&
+          note.text('encounter_id') == pin!.$2.id &&
+          note.hasPatientIdentity &&
+          note.mrNumber == pin.$2.mrNumber &&
+          canShowAction(sign, note, role, widget.profile.id)) {
+        await _editCare(sign, schema: 'clinical', record: note);
+      }
+    } else if (action.command == 'create_invoice') {
       await _invoiceSteps(saved.id);
     } else if (action.command == 'approve_billing' &&
         record?.text('kind') == 'split') {
